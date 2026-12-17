@@ -43,7 +43,7 @@ jobs:
       - run: npm run build
       - name: Check bundle has no localhost API or secret material
         run: |
-          if grep -rEl "localhost:4000|sk_(live|test)_[A-Za-z0-9]{10}|whsec_[A-Za-z0-9]{10}|mongodb(\+srv)?://" dist; then
+          if grep -rEl "localhost:4000|Program Files/Git|sk_(live|test)_[A-Za-z0-9]{10}|whsec_[A-Za-z0-9]{10}|mongodb(\+srv)?://" dist; then
             echo "Refusing to deploy: bundle contains a local API address or secret material." && exit 1
           fi
       - name: Deploy to Cloudflare Pages
