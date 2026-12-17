@@ -1,0 +1,143 @@
+# SHENERIO London: GitHub, Cloudflare and hosted backend deployment
+
+Date: 17 December 2026
+Status: **Partly complete.** The repository, the Cloudflare site, the API gateway and the hosted-test backend code are done and verified. The backend is **not yet running online**. It needs four sign-in actions that only the account owners can do (section 8). Stripe online testing and the end-to-end online checks depend on those actions. They have **not** been run, and this report does not claim them.
+
+## 1. Findings from the takeover inspection
+
+| Area | Finding (verified) |
+| --- | --- |
+| Project | `app/` is the Vite/React/TypeScript storefront and Admin (hash routes, e.g. `#/admin`). `backend/` is the NestJS 12 + Mongoose 9 API, which uses Stripe 23, nodemailer, multer and bcrypt. The design target is Node 24. |
+| Backend runtime | Long-running process with `setInterval` workers: payment-hold expiry every 60 s, order notifications and password-recovery mail. It also needs the native `bcrypt` module, Mongoose TCP connections to Atlas, local-disk product uploads (`backend/uploads/`) and customer uploads in GridFS. **This cannot run unchanged on Cloudflare Pages or Workers.** Cloudflare Containers requires a paid Workers plan, so it was not used. |
+| Session design | Production uses `__Host-` cookie sessions and the same origin for storefront and API (`deploy/production/Caddyfile`). The API accepts only requests that a local HTTPS reverse proxy forwards. |
+| Test-payment gating | Stripe Test checkout, test refunds and test records were hard-limited to a **loopback** database and a **localhost** storefront (`sandboxCheckoutEnabled`, `storefrontOrigin('test')`). |
+| Old public site | `https://shenerio.pages.dev` belongs to Cloudflare account `9ed83…`. GitHub Actions in `britsync07-prog/SHENERIO` deployed it; the last successful run was 16 Nov 2026. Neither the local Cloudflare login (`984cd…`) nor the GitHub login (`zoaibahmed`) can manage it. **It was left untouched.** |
+| API returned HTML (root cause) | No backend was deployed and there was no API route. Cloudflare Pages' single-page fallback therefore served `index.html` for `/api/v1/health` (verified again: HTTP 200 `text/html`). |
+| Existing repositories | `zoaibahmed/simple_shenario` (origin) and `britsync07-prog/SHENERIO` are both **PUBLIC**. Neither is suitable as the private project repository. |
+| Branch history | Local `main` is an older, unrelated 23-commit history. The active lineage is `codex/client-feedback-round-2`, on top of `origin/main`. Neither was rewritten. |
+
+## 2. Repository
+
+| Item | Value |
+| --- | --- |
+| URL | https://github.com/zoaibahmed/shenerio-london |
+| Visibility | **PRIVATE** (verified with `gh repo view`) |
+| Branches | `main` (default) and `deploy/staging`, both at the latest commit |
+| Latest commit | `a569a2c` *Hosted test deployment: Cloudflare Pages API gateway, Render blueprint and guarded hosted-test mode*, plus this report's commit |
+| History | `0995cc6`, `4ecf6ae` (existing), then `150aef4` backend, `1302f4d` storefront/Admin, `befeb43` docs/deploy and `a569a2c` hosting |
+| Fresh-checkout build | Passed. A clean clone ran `npm ci` and `npm run build` for `backend/` and for `app/`, with the hosted environment variables. |
+
+### Secret checks
+
+- All refs were scanned with patterns for Stripe keys (`sk_`, `rk_`, `whsec_`), Atlas URIs with credentials, AWS/GitHub/Slack tokens, private keys and SMTP passwords. **No real secret was found.** The only hits were 30 `mongodb://127.0.0.1` URIs for local disposable test replica sets.
+- Working tree: no hard-coded secrets in source. The built bundle contains `whsec_` only inside input-validation patterns, and no localhost API address in the hosted build.
+- These files are ignored and not committed: `backend/.env`, `backend/.env.staging`, `backend/.admin-review.env`, `app/.env.local`, `.env.hosted-test-access`, `backend/uploads/`, `node_modules/` and `dist/`.
+- Stripe identifiers in tests are fixtures only (`acct_SHENERIOFixture`, `cs_test_contract`). Emails in docs and tests use `example.com` and `.invalid` addresses.
+- **Credential rotation:** nothing found requires rotation. However, both **public** repositories publish the full client source and design history. Make them private, or archive them (section 8).
+
+## 3. Cloudflare
+
+| Item | Value |
+| --- | --- |
+| Pages project | `shenerio-london`, account `984cd2fd…` (britsyncuk) |
+| Public URL | **https://shenerio-london.pages.dev** |
+| Deployment | `f67d01d4` (Direct Upload with Functions bundle, 183 files). https://f67d01d4.shenerio-london.pages.dev |
+| Build | `cd app && npm ci && npm run build` with `VITE_API_URL=/api/v1`, `VITE_COOKIE_SESSIONS=true`, `VITE_CONTACT_ENDPOINT=/api/v1/contact`, `VITE_CHAT_ENDPOINT=/api/v1/chat` and `VITE_CLIENT_REVIEW=0`. Output is `app/dist`; Functions are in `app/functions`. |
+| Pages secrets | `EDGE_PROXY_SECRET`, `STAGING_ACCESS_USER` and `STAGING_ACCESS_PASSWORD`, uploaded from stdin and never printed. `API_ORIGIN` is pending (Render URL). |
+| CI/CD | `docs/deployment/deploy-pages.yml.example`. It deploys `main` to production and `deploy/staging` to a preview, and refuses to deploy a bundle that contains a localhost API address or secret material. Activating it requires the `workflow` scope and a `CLOUDFLARE_API_TOKEN` (section 8). `CLOUDFLARE_ACCOUNT_ID` is already set as a repository secret. |
+
+**Direct Upload rather than the Cloudflare Git app:** the Git integration needs the Cloudflare GitHub app installed on the `zoaibahmed` account, which is a dashboard OAuth step. The GitHub Actions + Wrangler workflow is a supported alternative that keeps build checks in the repository.
+
+### Live verification (17 Dec 2026)
+
+| Request | Without site password | With site password |
+| --- | --- | --- |
+| `/` | 401 (access restricted) | 200 `text/html` (storefront) |
+| `/api/v1/health` | 503 `application/json` `{"message":"The store service is not connected yet."}` | same |
+| `/api/v1/products` | 401 | 503 `application/json` (gateway honest until the backend is attached) |
+| `/api/other` | 401 | 404 `application/json` |
+
+**The API routing defect is fixed.** API paths never return `index.html` now. When `API_ORIGIN` is set, the same gateway forwards them to the real API.
+
+### Rollback
+
+- Cloudflare dashboard → Workers & Pages → `shenerio-london` → Deployments, then *Rollback* on any earlier deployment. Alternatively, redeploy a known commit: `git checkout <sha>`, build `app/` with the variables above, then `wrangler pages deploy app/dist --project-name shenerio-london --branch main`.
+- Render: Dashboard → service → Events, then *Rollback* to an earlier deploy.
+- Repository: `git revert <sha>` on `main`. History is never force-pushed.
+
+## 4. Backend hosting design (Render free tier, chosen by the owner)
+
+```
+Browser ──HTTPS──> shenerio-london.pages.dev
+                     ├─ static storefront/Admin (Pages)
+                     ├─ _middleware.ts: site-access password (test store), except Stripe events + health
+                     └─ /api/* ── functions/api/[[path]].ts ──HTTPS + x-shenerio-edge secret──> Render NestJS API ──TLS──> Atlas shenerio_staging
+Stripe (test) ──> https://shenerio-london.pages.dev/api/v1/payment-events/GB/stripe/test (signature-verified by the API)
+```
+
+- **Same origin** preserves the `__Host-` cookie sessions and the existing Origin/CSRF check unchanged. No CORS is opened.
+- **Hosted test mode** (`backend/src/hosted-test.ts`) starts only when every one of these holds: `SHENERIO_HOSTED_TEST=true`; not production; not client review; database exactly `shenerio_staging` on an Atlas `mongodb+srv` URI; a gateway secret of at least 32 characters; matching public HTTPS `FRONTEND_ORIGIN`, `API_PUBLIC_URL` and `STOREFRONT_URL`; cookie sessions; SMTP mail; live checkout and live refund approvals off; no local owner login; distinct secrets. It then opens the existing isolated review workspace, which provides Stripe **Test** checkout, test refunds and test-record visibility. Production behaviour and the production checks in `production-configuration.ts` are unchanged.
+- **Gateway trust** (`backend/src/auth/edge-gateway.ts`) uses a timing-safe secret comparison. The secret header is removed before handlers see it. Rate limits use the visitor IP that the gateway forwards. Requests without the secret are refused, except the status-only `GET /api/v1/health`.
+- Owner setup and product import select `shenerio_staging` only after the same assertion passes.
+
+### Verified locally against the real Atlas staging database
+
+| Check | Result |
+| --- | --- |
+| Start with `backend/.env.staging` (hosted-test mode, Atlas `shenerio_staging`) | Started; Atlas connected |
+| `GET /api/v1/health` (no gateway) | 200 `{"status":"ok","database":"connected","isolatedTest":true,"clientReview":false,"hostedTest":true}` |
+| `GET /api/v1/products` without the secret / with a forged secret | 403 / 403 |
+| `GET /api/v1/products` with the gateway secret | 200 |
+| `POST /api/v1/contact` with the secret but a foreign Origin | 403 |
+| Product import into `shenerio_staging` | LUMICLEAR Target Serum 2490p (£24.90) and Radiance Cream 2990p (£29.90), GBP, stock 0 |
+| `node --test test/hosted-test.test.cjs` | 17/17 pass |
+| `node --test test/pricing.test.cjs` | 4/4 pass |
+| `npm run lint`, `npm run build` (backend); `typecheck`, `build` (app) | Pass |
+
+The local test API was stopped afterwards, so it does not run background jobs against the staging database alongside Render.
+
+### Render free-tier limits (accepted for a test environment, not for live selling)
+
+- The service sleeps after 15 minutes without traffic, and the first request then takes about 50 s. The 60-second payment-hold expiry job pauses while the service sleeps and catches up when it wakes.
+- The disk is ephemeral. Product photos uploaded through Admin are lost on redeploy. Use HTTPS image links, or the bundled `/assets/...` images, for the test store. Customer uploads are in GridFS and persist.
+- There is no fixed outbound IP, so Atlas Network Access must allow `0.0.0.0/0` for this database user. Use a dedicated, least-privilege Atlas user for `shenerio_staging` (section 8).
+
+## 5. Stripe Test Mode
+
+| Item | Status |
+| --- | --- |
+| Live Mode | **Not enabled.** Hosted test mode refuses to start if live approvals are set. Live Stripe endpoints also stay limited to `NODE_ENV=production`. |
+| Test webhook URL | `https://shenerio-london.pages.dev/api/v1/payment-events/GB/stripe/test` |
+| Events handled | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `payment_intent.payment_failed`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed` |
+| Keys | Entered by the Owner in Admin → Payment Setup → Test. Stored encrypted with `STRIPE_SETTINGS_ENCRYPTION_KEY`, which lives only in Render. |
+| Online payment, failure, cancellation and refund rehearsal | **Not yet run.** It needs the backend online and the Owner's Test keys. |
+
+## 6. What works online now, what is tested, what remains
+
+- **Online and verified:** the private repository; the Pages site with its access password; the API gateway with honest JSON errors (routing defect fixed).
+- **Tested locally against Atlas staging:** hosted-test API start, gateway trust, Origin check, health, product catalogue and prices.
+- **Not yet done (blocked on sign-ins):** the Render deployment, the online health response from the real API, Admin login online, Stripe Test payment, refund, failed payment, cancellation and stock-hold rehearsal, and the four-role and UK/BD isolation checks online.
+- **Missing client information:** Bangladesh prices (awaiting approval); SHENERIO's own Stripe account; SSLCOMMERZ merchant onboarding; production hostname; approved order sender/email domain; courier contracts; tax and policy sign-off (see `SHENERIO_UK_BANGLADESH_LIVE_LAUNCH.md`).
+- **UK readiness:** the test environment is ready to attach. Live selling is blocked on the SHENERIO Stripe account, a production host (Render free is not suitable), production Atlas with backups, and owner MFA/email verification.
+- **Bangladesh readiness:** no live payments; COD and SSLCOMMERZ stay closed until approved provider access exists.
+
+## 7. Files changed in this deployment
+
+- `app/functions/api/[[path]].ts` (new): same-origin API gateway.
+- `app/functions/_middleware.ts` (new): test-store access password.
+- `backend/src/hosted-test.ts` (new) and `backend/src/auth/edge-gateway.ts` (new).
+- `backend/src/auth/browser-session.ts`, `backend/src/commerce/markets.ts`, `backend/src/commerce/stripe-settings.service.ts`, `backend/src/commerce/stripe-settings.controller.ts`, `backend/src/app.module.ts`, `backend/src/main.ts`, `backend/src/health.controller.ts`.
+- `backend/scripts/create-admin.cjs` and `backend/scripts/import-products.cjs`: staging database selection behind the same assertion.
+- `backend/test/hosted-test.test.cjs` (new).
+- `render.yaml` (new) and `docs/deployment/deploy-pages.yml.example` (replaced; it now targets `shenerio-london`).
+
+## 8. Actions needed from the account owners
+
+1. **Render:** sign in at render.com with GitHub (`zoaibahmed`) and allow access to `shenerio-london`. Choose New → Blueprint → `shenerio-london`, then Apply. When Render asks for the secret values, paste them from the private file `D:\new-client\backend\.env.staging`. Send the resulting `https://….onrender.com` URL so it can be set as the Pages `API_ORIGIN`.
+2. **MongoDB Atlas:** under Network Access, allow `0.0.0.0/0`, because Render free has no fixed IP. Preferably, create a database user restricted to `shenerio_staging` and swap it into the Render `MONGODB_URI`.
+3. **Owner account for the test store:** in PowerShell, from `D:\new-client\backend`, set `INITIAL_ADMIN_EMAIL` to the owner's real mailbox and `INITIAL_ADMIN_PASSWORD` (16+ characters), then run `node --env-file=.env.staging scripts/create-admin.cjs`.
+4. **Stripe (Britsync Test account only):** in Admin → Payment Setup → Test, enter the Test publishable and secret keys. In the Stripe Dashboard (Test mode), add the webhook URL from section 5 with the listed events, then paste its signing secret into Payment Setup.
+5. **CI/CD (optional):** run `gh auth refresh -h github.com -s workflow`. Create a Cloudflare API token with *Pages: Edit* and add it with `gh secret set CLOUDFLARE_API_TOKEN -R zoaibahmed/shenerio-london`. The workflow template can then be activated.
+6. **Old public repositories:** make `zoaibahmed/simple_shenario` private. Ask the owner of `britsync07-prog/SHENERIO` to do the same.
+
+The site-access user is `shenerio`; its password is in `D:\new-client\.env.hosted-test-access` (private and untracked).
