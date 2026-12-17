@@ -93,3 +93,17 @@
   .adm-country-card,.adm-payment-methods > article { padding: 13px; }
   .adm-ops-rows .adm-module-header h3 { font-size: 14px; }
 }
+/* Guided return step */
+.adm-return-next{border:1px solid #e2d3d9;border-radius:12px;background:#faf5f7;padding:16px 18px;display:grid;gap:10px;margin-top:12px}
+.adm-return-next h4{margin:0;font-size:1.02rem;font-weight:650;color:#39262f}
+.adm-return-next p{margin:0;line-height:1.55;color:#4c4146}
+.adm-return-next .adm-ops-action{display:grid;gap:10px;border:0;padding:0;margin:0;background:none}
+.adm-return-next label{display:grid;gap:5px}
+.adm-return-next :is(input,select,textarea){width:100%;border:1px solid #d9cdd1;border-radius:8px;padding:9px 10px;background:#fff;min-height:42px;font:inherit}
+.adm-return-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.adm-return-buttons .adm-button-primary,.adm-return-next>.adm-button-primary{min-height:44px;padding-inline:20px;justify-self:start}
+.adm-return-more{border:1px solid #ece2e5;border-radius:10px;padding:10px 14px;margin-top:12px}
+.adm-return-more>summary{cursor:pointer;font-weight:600}
+.adm-return-more[open]>summary{margin-bottom:10px}
+#return-case-detail:focus{outline:none}
+.adm-return-done{background:#f1f6ee;border-color:#cfe0cb}.adm-return-done h4{color:#3f5d3d}

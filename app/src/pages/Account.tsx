@@ -96,20 +96,24 @@ export default function Account() {
             <div className="account-order-icon">
               <Package size={23} strokeWidth={1.2} />
             </div>
-            <div>
-              <h3>{order.reference}</h3>
-              {order.sandbox&&<p>Sandbox order</p>}
+            <div className="account-order-main">
+              <div className="account-order-head">
+                <div>
+                  <h3>{order.reference}</h3>
+                  <p>{orderSummary(order)}</p>
+                </div>
+                <strong className="account-order-total">{new Intl.NumberFormat("en-GB", {style:"currency", currency:order.currency || "GBP"}).format(order.totalPence / 100)}</strong>
+              </div>
               {section==="Your orders"?<details className="account-tracking-disclosure" open={openOrder===order.reference} onToggle={event=>{
                 const opened=event.currentTarget.open;
                 setOpenOrder(previous=>opened?order.reference:previous===order.reference?'':previous);
               }}>
-                <summary>Track Order</summary>
+                <summary>{openOrder===order.reference?'Hide details':'Track order'}</summary>
                 <CustomerOrderDetails order={order}/>
                 {order.bankTransfer&&<BankTransferReport reference={order.reference} transfer={order.bankTransfer}/>}
                 <OrderRequest order={order} onSaved={setNotice}/>
               </details>:<p>{order.status==='cancelled'?'Order cancelled':'See your orders for payment and delivery details.'}</p>}
             </div>
-            <strong>{new Intl.NumberFormat("en-GB", {style:"currency", currency:order.currency || "GBP"}).format(order.totalPence / 100)}</strong>
           </article>
         ))
       ) : (
@@ -361,4 +365,10 @@ export default function Account() {
       </div>
     </div>
   );
+}
+function orderSummary(order:{createdAt?:string;lines?:{qty:number}[];sandbox?:boolean;marketCode?:string}){
+  const items=order.lines?.reduce((sum,line)=>sum+line.qty,0)??0;
+  const date=order.createdAt?new Date(order.createdAt):undefined;
+  return [date&&Number.isFinite(+date)?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:order.marketCode==='BD'?'Asia/Dhaka':'Europe/London'}).format(date):'',
+    items?items+(items===1?' item':' items'):'',order.sandbox?'Test order':''].filter(Boolean).join(' · ');
 }

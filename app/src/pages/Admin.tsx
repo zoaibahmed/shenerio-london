@@ -388,10 +388,10 @@ export default function Admin() {
           {message && <AdminNotice>{message}</AdminNotice>}
           <div className="adm-page-body" key={(scoped?selectedMarket:'global')+':'+currentPage+':'+recordVisit}>
           <Suspense fallback={<p className="adm-workspace-loading" role="status">Opening workspace…</p>}>
-          {choosingCountry ? <section className="market-card"><h2>Choose a country</h2><p>Open {pageTitle(currentPage).toLowerCase()} for the country you want to manage.</p>
-            {allowedMarkets.map(code=><button key={code} type="button" className="market-task" onClick={()=>openConfiguration(code,currentPage)}>
-              <span><strong>{marketNames[code]}</strong><small>{code==='GB'?'GBP':'BDT'}</small></span><Globe2 size={17} aria-hidden="true"/>
-            </button>)}
+          {choosingCountry ? <section className="market-card country-choice"><h2>Which country?</h2><p>Choose the store you want to manage. You can switch at any time from the menu at the top right.</p>
+            <div className="country-choice-grid">{allowedMarkets.map(code=><button key={code} type="button" className="country-choice-card" onClick={()=>openConfiguration(code,currentPage)}>
+              <Globe2 size={20} aria-hidden="true"/><span><strong>{marketNames[code]}</strong><small>Prices in {code==='GB'?'GBP (£)':'BDT (৳)'}</small></span><span className="country-choice-go" aria-hidden="true">Open →</span>
+            </button>)}</div>
           </section> : scoped ? (marketError ? <AdminNotice error>{marketError}</AdminNotice>
             : !marketAccess ? <p role="status">Loading market access…</p>
             : currentPage === 'Overview' ? <AdminCommerceDashboard selection={selectedMarket} markets={allowedMarkets} open={openConfiguration} reviewWorkspace={marketAccess.reviewWorkspace} review={!!marketAccess.clientReview}/>

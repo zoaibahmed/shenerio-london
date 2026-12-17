@@ -17,15 +17,15 @@ export default function CustomerOrderDetails({ order }: { order: CustomerOrder }
   const shipping = address ? [address.name,address.line1,address.line2,address.city,address.postalCode,
     marketCountries.find(([country])=>country===address.country)?.[1] ?? address.country].filter(Boolean).join(', ') : order.address;
   return <div className="customer-order-details">
-    <dl>
-      {when && <div><dt>Order date</dt><dd><time dateTime={order.createdAt}>{when}</time></dd></div>}
-      <div><dt>Payment</dt><dd>{customerPaymentLabel(order)}</dd></div>
-      {typeof order.totalPence==='number'&&<div><dt>Order total</dt><dd>{checkoutMoney(order.totalPence,order.currency)}</dd></div>}
-      {shipping&&<div><dt>Delivery address</dt><dd><address>{shipping}</address></dd></div>}
-    </dl>
-    {!!order.lines?.length&&<section aria-label="Items ordered"><h4>Items ordered</h4>
-      <ul>{order.lines.map(item=><li key={item.productId}>{item.qty} × {item.name}</li>)}</ul>
-    </section>}
     <OrderTrackingTimeline order={order} />
+    <dl className="customer-order-facts">
+      {when && <div><dt>Ordered on</dt><dd><time dateTime={order.createdAt}>{when}</time></dd></div>}
+      <div><dt>Payment</dt><dd>{customerPaymentLabel(order)}</dd></div>
+      {typeof order.totalPence==='number'&&<div><dt>Total</dt><dd>{checkoutMoney(order.totalPence,order.currency)}</dd></div>}
+      {shipping&&<div className="customer-order-address"><dt>Delivering to</dt><dd><address>{shipping}</address></dd></div>}
+    </dl>
+    {!!order.lines?.length&&<section className="customer-order-items" aria-label="Items ordered"><h4>Items</h4>
+      <ul>{order.lines.map(item=><li key={item.productId}>{item.name}<span>Qty {item.qty}</span></li>)}</ul>
+    </section>}
   </div>;
 }

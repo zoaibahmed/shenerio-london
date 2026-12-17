@@ -25,7 +25,7 @@ export default function OrderRequest({ order, guest, onSaved }: {order:RequestOr
     {Boolean(order.requests?.length) && <ul aria-label="Order request history">{order.requests?.map(request=>
       <li key={request._id}>{request.type==='cancel'?'Cancellation':request.productName || 'Return'} · {statusLabel[request.status] || request.status.replaceAll('_',' ')}</li>
     )}</ul>}
-    {sent ? <p role="status">Your request has been sent.</p> : type && <details>
+    {sent ? <p role="status" className="order-request-sent">Request sent. Customer Care will review it, and you can follow its progress here.</p> : type && <details>
       <summary>{type==='cancel'?'Request cancellation':'Request a return'}</summary>
       <form onSubmit={async event=>{
         event.preventDefault();
@@ -46,7 +46,7 @@ export default function OrderRequest({ order, guest, onSaved }: {order:RequestOr
           <label>Quantity<input name="quantity" type="number" min={1} max={item?.qty} defaultValue={1} required/></label>
         </>}
         <label>Reason (optional)<textarea name="reason" maxLength={500} rows={2}/></label>
-        <button type="submit" disabled={busy} className="account-text-button">{busy?'Sending…':'Send request'}</button>
+        <button type="submit" disabled={busy} className="order-request-submit">{busy?'Sending…':type==='cancel'?'Send cancellation request':'Send return request'}</button>
       </form>
     </details>}
   </div>;

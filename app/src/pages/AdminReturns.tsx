@@ -6,7 +6,7 @@ import { AdminEmptyState, AdminPagination, AdminNotice, AdminSkeleton, StatusBad
 import { adminMoney } from '@/components/admin/admin-format'
 import { useAuth } from '@/context/AuthContext'
 import CountryRecordDrawer from '@/components/admin/CountryRecordDrawer'
-import { ChangeReasonField,OwnerPasswordField } from '@/components/admin/OwnerConfirmationFields'
+import { OwnerPasswordField } from '@/components/admin/OwnerConfirmationFields'
 import type { MarketCode, MarketNavigation, MarketRecordFocus } from '@/lib/adminMarkets'
 import './AdminStoreOperations.css'
 
@@ -16,12 +16,21 @@ type ReturnCase = {
 }
 const next: Record<string,string[]> = { requested:['authorise','decline'], authorised:['receive','decline'], received:['inspect'], inspected:['approveRefund','close'], refund_approved:['recordTestRefund'] }
 const labels: Record<string,string> = {
-  authorise:'Authorise return', decline:'Decline request', receive:'Confirm receipt', inspect:'Record inspection',
-  approveRefund:'Approve refund amount', close:'Close case', recordTestRefund:'Record sandbox settlement',
+  authorise:'Accept return', decline:'Decline request', receive:'Parcel has arrived', inspect:'Save condition',
+  approveRefund:'Approve refund', close:'Close without refund', recordTestRefund:'Record test refund',
 }
+const secondary=new Set(['decline','close'])
+const guidance: Record<string,{title:string;text:string}> = {
+  requested:{title:'Accept or decline the request',text:'The customer wants to send this back. Accept it so they can return the item, or decline it with a reason.'},
+  authorised:{title:'Wait for the parcel',text:'When the returned parcel arrives, confirm it here. The item stays on hold until you check it.'},
+  received:{title:'Check the item',text:'Open the parcel and record the condition. Units that can be sold again go back to stock after the batch check in Products.'},
+  inspected:{title:'Decide the refund',text:'Enter how much to refund the customer, or close the case without a refund.'},
+  refund_approved:{title:'Send the refund',text:'The refund is approved. Complete it so the customer gets their money back.'},
+}
+const cancelGuidance={title:'Cancellation request',text:'Cancel the order from Orders first (if it can still be cancelled), then close this request.'}
 const returnSteps = [
-  ['requested','Requested'], ['authorised','Authorised'], ['received','Received'],
-  ['inspected','Inspected'], ['refund_approved','Refund approved'], ['sandbox_refund_recorded','Sandbox settlement'], ['settled','Provider settlement'],
+  ['requested','Requested'], ['authorised','Accepted'], ['received','Parcel back'],
+  ['inspected','Checked'], ['refund_approved','Refund approved'], ['sandbox_refund_recorded','Refund recorded'], ['settled','Refunded'],
 ] as const
 const queues=[['new','New Requests'],['in_progress','In Progress'],['completed','Completed']];
 type OrderContact = { email?: string; deliveryAddress?: { name?: string }; paymentStatus: string;paymentMethod?:string;warehouseId?:string;warehouseName?:string;payment?:{provider:string} }
@@ -66,6 +75,8 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
       .filter(value => value === 'approveRefund' ? owner || Boolean(market && canRefund && active.sandbox&&order&&order.paymentMethod!=='card') :
         value === 'recordTestRefund' ? active.sandbox && order&&order.paymentMethod!=='card'&&(owner || Boolean(market && canRefund)) : !market || canManage)
     : []
+  const primaryAction = availableActions.find(value=>!secondary.has(value)) ?? ''
+  const chosen = action || primaryAction
   const steps = returnSteps.filter(([step])=>active?.sandbox&&order?.paymentMethod!=='card' ? step!=='settled' : step!=='sandbox_refund_recorded')
   const currentStep = steps.findIndex(([step]) => step === active?.status)
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -73,15 +84,18 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
     if(!active||busy)return
     const data=new FormData(event.currentTarget)
     const money=String(data.get('amount')||'')
-    const payload={action,reason:data.get('reason'),...(action==='inspect'?{disposition:data.get('disposition')}:{}),
-      ...(action==='approveRefund'?{amountPence:Math.round(Number(money)*100)}:{}),
-      ...(action==='recordTestRefund'?{reference:data.get('reference')}:{}),
-      ...(!market && ['approveRefund','recordTestRefund'].includes(action)?{password:data.get('password')}:{}),
+    const chosenAction=action||primaryAction
+    const payload={action:chosenAction,reason:String(data.get('reason')||'').trim()||labels[chosenAction],...(chosenAction==='inspect'?{disposition:data.get('disposition')}:{}),
+      ...(chosenAction==='approveRefund'?{amountPence:Math.round(Number(money)*100)}:{}),
+      ...(chosenAction==='recordTestRefund'?{reference:data.get('reference')}:{}),
+      ...(!market && ['approveRefund','recordTestRefund'].includes(chosenAction)?{password:data.get('password')}:{}),
     }
     setBusy(true);setError('');setNotice('')
     try {
       await api(endpoint+'/'+active._id+'/action','POST',payload)
-      setNotice('Case updated.');setActive(undefined);setAction('');refresh(value=>value+1)
+      setNotice(labels[chosenAction]+' · saved.');setAction('');refresh(value=>value+1)
+      const updated=await api<{items:ReturnCase[]}>(endpoint+'?'+new URLSearchParams({dataset,queue:'',page:'1',caseId:active._id}))
+      setActive(updated.items[0])
     } catch(error) {setError((error as Error).message)}
     finally {setBusy(false)}
   }
@@ -106,16 +120,42 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
     <section className="adm-return-case" id="return-case-detail" tabIndex={-1} aria-label="Return details">
       {error&&<AdminNotice error>{error}</AdminNotice>}{notice&&<AdminNotice>{notice}</AdminNotice>}
       <div className="country-row-actions"><StatusBadge value={active.status}/>{active.sandbox&&<span>Test case</span>}</div>
-      {market&&openRecord&&<div className="country-row-actions">
-        {canOrders&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Orders',undefined,{orderId:active.orderId})}>Open original order</button>}
-        {canPayment&&active.type==='return'&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Payments',undefined,{orderId:active.orderId,section:'transaction'})}>View Payment Transaction</button>}
-        {canRefund&&active.type==='return'&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Payments','refunds',{returnId:active._id})}>Manage refund</button>}
-        {canStock&&active.type==='return'&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Inventory',undefined,{returnId:active._id,section:'history'})}>Stock history for this return</button>}
-      </div>}
-      {order?.warehouseName&&<p>Warehouse: {order.warehouseName}</p>}
       {active.type==='return' && currentStep>=0 && <ol className="adm-return-steps" aria-label="Return progress">
         {steps.map(([step,label],index)=><li key={step} data-complete={index<currentStep} aria-current={index===currentStep?'step':undefined}>{label}</li>)}
       </ol>}
+      {(guidance[active.status]||active.type==='cancel')&&!['closed','declined','settled','sandbox_refund_recorded'].includes(active.status)&&<section className="adm-return-next">
+        <h4>Next: {(active.type==='cancel'?cancelGuidance:guidance[active.status]).title}</h4>
+        <p>{(active.type==='cancel'?cancelGuidance:guidance[active.status]).text}</p>
+        {order?.paymentMethod==='card'&&(active.status==='refund_approved'||active.status==='inspected'&&!availableActions.includes('approveRefund'))&&<>
+          <p>{active.refundSubmittedAt?'Refund sent to Stripe. Waiting for Stripe to confirm it.':'Card refunds are sent back to the customer’s card through Stripe.'}</p>
+          {canRefund&&market&&openRecord&&!active.refundSubmittedAt&&<button type="button" className="adm-button-primary" onClick={()=>openRecord(market,'Payments','refunds',{returnId:active._id})}>Send refund to card</button>}
+        </>}
+        {availableActions.length > 0 && <form className="adm-ops-action" autoComplete="off" onSubmit={submit} key={active._id+active.status}>
+          {availableActions.filter(value=>!secondary.has(value)).length>1&&<div className="adm-return-actions" role="group" aria-label="Choose an action">
+            {availableActions.filter(value=>!secondary.has(value)).map(value=><button type="button" className={(action||primaryAction)===value?'adm-button-primary':'adm-button'} aria-pressed={(action||primaryAction)===value} key={value} disabled={busy} onClick={()=>setAction(value)}>{labels[value]}</button>)}
+          </div>}
+          {chosen==='inspect'&&<label>Condition of the returned item<select name="disposition"><option value="quarantine">Looks fine – check the batch, then it can be sold again</option><option value="damaged">Damaged – cannot be sold</option>{!market&&<option value="sellable">Approved for resale</option>}</select></label>}
+          {chosen==='approveRefund'&&<label>Refund amount ({active.currency||'GBP'})<input name="amount" type="number" min="0.01" step="0.01" required placeholder="e.g. 29.90"/></label>}
+          {chosen==='recordTestRefund'&&<label>Refund reference<input name="reference" required maxLength={120} placeholder="e.g. TEST-REFUND-1"/></label>}
+          {chosen==='decline'&&<p>The customer will see that the request was declined. Add a reason below.</p>}
+          {!market&&['approveRefund','recordTestRefund'].includes(chosen)&&<OwnerPasswordField name="password" label="Current password"/>}
+          {chosen&&<label><span>{chosen==='decline'?'Reason':'Note'} {chosen!=='decline'&&<span className="field-optional">(optional)</span>}</span>
+            <textarea name="reason" rows={2} maxLength={500} required={chosen==='decline'} autoComplete="off"/></label>}
+          <div className="adm-return-buttons">
+            {chosen&&!secondary.has(chosen)&&<button className="adm-button-primary" disabled={busy}>{busy?'Saving…':labels[chosen]}</button>}
+            {chosen&&secondary.has(chosen)&&<><button className="adm-button-danger" disabled={busy}>{busy?'Saving…':labels[chosen]}</button>
+              {primaryAction&&<button type="button" className="adm-text-button" onClick={()=>setAction(primaryAction)}>Back</button>}</>}
+            {!secondary.has(chosen)&&availableActions.filter(value=>secondary.has(value)).map(value=><button type="button" key={value} className="adm-text-button" disabled={busy} onClick={()=>setAction(value)}>{labels[value]}</button>)}
+          </div>
+        </form>}
+      </section>}
+      {['sandbox_refund_recorded','settled','closed','declined'].includes(active.status)&&<section className="adm-return-next adm-return-done">
+        <h4>{active.status==='declined'?'Request declined':active.status==='closed'?'Case closed':'Return complete'}</h4>
+        <p>{active.status==='declined'?'The customer can see that this request was declined.':active.status==='closed'?'No refund was given for this case.':
+          'The refund is recorded. If the item was in good condition, finish its batch check in Products so it can be sold again.'}</p>
+      </section>}
+      <details className="adm-return-more"><summary>Case details</summary>
+      {order?.warehouseName&&<p>Warehouse: {order.warehouseName}</p>}
       <dl className="adm-return-facts">
         <div><dt>Customer</dt><dd>{market?'Protected in Orders':order?.deliveryAddress?.name || order?.email || (orderUnavailable?'Customer details unavailable':'Loading customer details…')}</dd></div>
         <div><dt>Affected item</dt><dd>{active.productName ? active.quantity+' × '+active.productName : 'Entire order'}</dd></div>
@@ -124,19 +164,12 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
         <div><dt>Refund</dt><dd>{active.refundPence !== undefined ? adminMoney(active.refundPence, active.currency) + ' approved' : order && ['paid','sandbox_confirmed','sandbox_collected'].includes(order.paymentStatus) ? 'Subject to review and remaining balance' : order ? 'Requires confirmed payment' : 'No amount approved'}</dd></div>
         <div><dt>Settlement</dt><dd>{active.status==='settled'?'Verified by provider':active.settlementReference?'Sandbox · '+active.settlementReference:'No settlement recorded'}</dd></div>
       </dl>
-      {active.status==='refund_approved'&&!active.sandbox&&<p>{active.refundSubmittedAt?'Refund sent to Stripe. Waiting for confirmation.':'Refund approved. Payment confirmation will appear here.'}</p>}
-      {availableActions.length > 0 && <form className="adm-ops-action" autoComplete="off" onSubmit={submit} key={active._id}>
-        <div><h4>Next permitted action</h4><div className="adm-return-actions" role="group" aria-label="Next action">
-          {availableActions.map(value=><button type="button" className={action===value?'adm-button-primary':'adm-button'} aria-pressed={action===value} key={value} disabled={busy} onClick={()=>setAction(value)}>{labels[value]}</button>)}
-        </div></div>
-        {action==='close'&&active.type==='cancel'&&<p>Cancel the eligible order from Orders first, then close this request.</p>}
-        {action==='receive'&&market&&<p>Confirm the parcel has arrived. Its stock stays on hold until it is checked.</p>}
-        {action==='inspect'&&<label>Returned item condition<select name="disposition"><option value="quarantine">Waiting for batch verification</option><option value="damaged">Damaged or unsellable</option>{!market&&<option value="sellable">Inspected and approved for resale</option>}</select></label>}
-        {action==='approveRefund'&&<label>Refund amount<input name="amount" type="number" min="0.01" step="0.01" required/></label>}
-        {action==='recordTestRefund'&&<label>Sandbox settlement reference<input name="reference" required maxLength={120}/></label>}
-        {!market&&['approveRefund','recordTestRefund'].includes(action)&&<OwnerPasswordField name="password" label="Current password"/>}
-        {action&&<><ChangeReasonField label="Reason for this action"/><button className="adm-button-primary" disabled={busy}>{busy?'Saving…':labels[action]}</button></>}
-      </form>}
+      {market&&openRecord&&<div className="country-row-actions">
+        {canOrders&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Orders',undefined,{orderId:active.orderId})}>Open original order</button>}
+        {canPayment&&active.type==='return'&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Payments',undefined,{orderId:active.orderId,section:'transaction'})}>View payment</button>}
+        {canStock&&active.type==='return'&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Inventory',undefined,{returnId:active._id,section:'history'})}>Stock history</button>}
+      </div>}
+      </details>
     </section></CountryRecordDrawer>}
   </section>
 }

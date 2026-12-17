@@ -46,3 +46,29 @@
   .market-order-search {padding:9px 10px}
   .order-work-items li,.market-order-events li {flex-wrap:wrap}
 }
+/* Guided order steps */
+.order-steps{border:1px solid #e2d3d9;border-radius:12px;background:#fff;padding:16px 18px}
+.order-steps-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.order-steps-head h3{font-size:1.05rem;font-weight:650;margin:0;color:#39262f}
+.order-steps-head span{font-size:.8rem;color:#6d6266;white-space:nowrap}
+.order-steps ol{list-style:none;margin:0;padding:0}
+.order-step{display:flex;gap:12px;position:relative;padding:10px 0}
+.order-step:not(:last-child)::before{content:"";position:absolute;left:13px;top:38px;bottom:-4px;width:2px;background:#eadfe3}
+.order-step-done:not(:last-child)::before{background:#9bb89a}
+.order-step-marker{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:.8rem;font-weight:650;border:2px solid #d9cbd0;color:#7a6b71;background:#fff;position:relative;z-index:1}
+.order-step-done .order-step-marker{background:#5f8a5e;border-color:#5f8a5e;color:#fff}
+.order-step-current .order-step-marker{background:#3b2a31;border-color:#3b2a31;color:#fff}
+.order-step-body{flex:1;min-width:0;display:grid;gap:3px;padding-top:4px}
+.order-step-body>strong{font-weight:600;color:#3b2a31}
+.order-step-upcoming .order-step-body>strong{color:#8a7d82;font-weight:500}
+.order-step-current{background:#faf5f7;border-radius:10px;margin:4px -10px;padding:12px 10px}
+.order-step-work{display:grid;gap:10px;margin-top:6px}
+.order-step-work>p{margin:0;line-height:1.55;color:#4c4146}
+.order-step-work .adm-button-primary{justify-self:start;min-height:44px;padding-inline:20px}
+.order-step-more{border:1px dashed #e0d3d8;border-radius:8px;padding:8px 10px}
+.order-step-more summary{cursor:pointer;font-size:.9rem;color:#5d4f55}
+.order-step-secondary{display:grid;gap:6px;border-top:1px solid #eee4e7;padding-top:10px}
+.order-step-secondary .order-work-section{padding:8px 10px}
+.order-steps-done{margin:10px 0 0;color:#4f6b4e}
+.order-steps-ended{background:#fbf3f1}
+.order-more-title{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:#7a6c72;margin:8px 0 -4px;font-weight:600}

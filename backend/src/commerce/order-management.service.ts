@@ -345,17 +345,18 @@ export class OrderManagementService {
             throw new BadRequestException('Record reference changes in the courier booking before handover.');
         }
         const trackingReference=String(body.trackingReference??order.trackingReference??(changed&&target==='dispatched'?order.shipment?.trackingReference:undefined)??'').trim();
-        const courierId=String(body.courierId??order.courierId??'');
+        // The courier recorded in the booking counts when the order itself has none (simple delivery settings).
+        const courierId=String(body.courierId??order.courierId??(changed&&target==='dispatched'?order.shipment?.courierId:undefined)??'');
         const warehouseId=String(body.warehouseId??order.warehouseId??'');
         const changes={...body};
         delete changes.deliveryEvidence;
         delete changes.deliveryLocation;
         delete changes.deliveryOccurredAt;
-        if(changed&&target==='dispatched')changes.deliveryState='handed_to_courier';
+        if(changed&&target==='dispatched'){changes.deliveryState='handed_to_courier';if(courierId)changes.courierId=courierId;}
         if(delivery)changes.deliveryState=delivery;
         if (order.shippingContract && courierId !== order.shippingContract.courierId) throw new BadRequestException('Use the courier assigned to the selected delivery service.');
         const sent=['dispatched','delivered'].includes(order.status);
-        if (sent && (courierId !== order.courierId || warehouseId !== order.warehouseId)) throw new BadRequestException('Keep the original courier and warehouse.');
+        if (sent && (courierId !== String(order.courierId??courierId) || warehouseId !== String(order.warehouseId??''))) throw new BadRequestException('Keep the original courier and warehouse.');
         if(local&&body.trackingUrl!==undefined&&!sent)throw new BadRequestException('Save the official tracking link in the courier booking.');
         if(sent&&local&&(body.trackingReference!==undefined||body.trackingUrl!==undefined)){
           changes.trackingUrl=carrierLink(order.shippingContract?.trackingTemplate,trackingReference,String(body.trackingUrl??''));

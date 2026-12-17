@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
-import {ArrowRight, Search, SlidersHorizontal, Package} from 'lucide-react';
+import {ArrowRight, Check, Search, SlidersHorizontal, Package} from 'lucide-react';
 import {api} from '@/lib/api';
 import {adminDate,adminMoney} from '@/components/admin/admin-format';
 import {AdminNotice,AdminEmptyState,AdminPagination,AdminSkeleton,StatusBadge} from '@/components/admin/AdminUI';
@@ -83,8 +83,7 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
   const [detailError,setDetailError]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
-  const [showAction,setShowAction]=useState('');
-  const {confirm,dialog}=useAdminConfirm();
+    const {confirm,dialog}=useAdminConfirm();
   const query=new URLSearchParams({...filters,tab:filters.q.trim()&&tab===views[0][0]?'all':tab,page:String(page),productId:record?.productId??'',warehouseId:record?.warehouseId??''}).toString();
   const listKey=endpoint+'?'+query+'#'+refresh;
   const result=list?.key===listKey?list:undefined;
@@ -106,20 +105,19 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
     return()=>request.abort();
   },[endpoint,orderId,refresh]);
   function updateFilter(name:keyof typeof initial,value:string){setFilters(previous=>({...previous,[name]:value}));setPage(1);}
-  function open(id:string){setDetail(undefined);setDetailError('');setNotice('');setShowAction('');setOrderId(id);}
+  function open(id:string){setDetail(undefined);setDetailError('');setNotice('');setOrderId(id);}
   async function change(path:string,body:unknown){
     if(!orderId||busy)return;
     setBusy(true);setDetailError('');setNotice('');
     try{
       await api(endpoint+'/'+orderId+path,path?'POST':'PATCH',body);
       setDetail(await api<Order>(endpoint+'/'+orderId));
-      const operation=body as {action?:string};
-      setNotice('Saved.');setShowAction(path==='/packing'&&operation.action!=='confirm'?'pack':'');setRefresh(value=>value+1);
+      setNotice('');setRefresh(value=>value+1);
     }catch(error){setDetailError((error as Error).message);}
     finally{setBusy(false);}
   }
   const order=detail?._id===orderId?detail:undefined;
-  const nextSection=showAction==='pack'?'packing':showAction?'shipment':record?.section;
+  const nextSection=record?.section;
   const openOrder=order?._id;
   useEffect(()=>{
     if(!openOrder||!nextSection)return;
@@ -134,8 +132,6 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
     order.paymentMethod!=='card'&&(order.sandbox||isCod(order)&&['pending','unpaid'].includes(order.paymentStatus));
   const returnLink=(id:string)=>openRecord(market,'Returns & refunds',undefined,{returnId:id});
   const stockLink=(focus:MarketRecordFocus)=>openRecord(market,'Inventory',undefined,focus);
-  const pickup=order?.shipment?.stage==='waiting_pickup';
-  const nextLabel=order?next(order,mayPack,mayDispatch):'';
   const time=(value?:string)=>adminDate(value,tz);
   return <div className="market-orders">
     {dialog}
@@ -174,7 +170,7 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
       </section>:<AdminEmptyState icon={Package} title="No orders in this view" description={filters.q?'Try a different order or tracking number.':'Choose another view or clear the filters.'}/>}
     </div>
     {orderId&&<CountryRecordDrawer className="market-order-drawer" title={order?.reference??'Order details'} description={marketNames[market]+(order?' · '+time(order.createdAt):'')} busy={busy} close={()=>{setOrderId(undefined);setDetail(undefined);}}>
-      {detailError&&<AdminNotice error>{detailError}</AdminNotice>}
+      {detailError&&!order&&<AdminNotice error>{detailError}</AdminNotice>}
       {notice&&<AdminNotice>{notice}</AdminNotice>}
       {!order&&!detailError&&<AdminSkeleton label="Opening order"/>}
       {order&&<div className="market-order-detail">
@@ -182,16 +178,9 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
           <div><small>{order.customerLabel}{order.sandbox?' · Test order':''}</small><strong>{delivery(order)}</strong><p>{payment(order)}</p></div>
           <strong>{typeof order.totalPence==='number'?adminMoney(order.totalPence,order.currency):order.currency}</strong>
         </div>
-        {!['cancelled','delivered','fulfilled'].includes(order.status)&&<section className="order-work-next">
-          <h3>{nextLabel}</h3>
-          <p>{!order.canPack?'Wait for confirmed payment or review the payment before packing.':order.shipment?.issue?'Check the booking with the courier before handing over the parcel.':order.packing?.issue?'Check the stock or cancellation request before continuing.':order.status==='dispatched'?'Only record updates reported by the courier.':isCod(order)?'The customer will pay on delivery.':'Payment is confirmed. This order can be prepared.'}</p>
-          {order.inventoryScheme==='market-lots'&&order.stockDisposition==='reserved'&&order.canPack&&!order.packing?.completedAt&&mayPack&&
-            <button type="button" className="adm-button-primary" disabled={busy} onClick={()=>order.packing?.startedAt?setShowAction('pack'):void change('/packing',{action:'start'})}>{order.packing?.startedAt?'Open picking list':'Start packing'}</button>}
-          {order.packing?.completedAt&&order.status==='processing'&&mayDispatch&&(order.shipment?.stage&&!order.shipment?.issue?
-            <button type="button" className="adm-button-primary" onClick={()=>setShowAction('handover')}>Confirm handover</button>:
-            <button type="button" className="adm-button-primary" onClick={()=>setShowAction('booking')}>Record courier booking</button>)}
-          {order.status==='dispatched'&&mayDispatch&&carrierNext[order.deliveryState??'handed_to_courier']&&<button type="button" className="adm-button-primary" onClick={()=>setShowAction('tracking')}>Update tracking</button>}
-        </section>}
+        <OrderSteps order={order} busy={busy} mayPack={mayPack} mayDispatch={mayDispatch} pickingPath={endpoint+'/'+order._id+'/picking'}
+          change={change} time={time} error={detailError}/>
+        <h3 className="order-more-title">Order details</h3>
         <section className="order-work-section"><h3>Products ordered</h3><ul className="order-work-items">{order.lines?.map(item=><li key={item.productId}>
           <div className="order-item-identity">{item.image&&<img src={item.image} alt="" width="43" height="49" loading="lazy"/>}<div><strong>{item.name}</strong>{item.sku&&<small>{item.sku}</small>}</div></div>
           <span>{item.qty} {item.qty===1?'unit':'units'}{item.pricePence!==undefined?' · '+adminMoney(item.pricePence,order.currency)+' each':''}</span>
@@ -214,11 +203,11 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
             </SensitiveAccess></Disclosure>
           </>}
         </Disclosure>
-        <Disclosure section="packing" title={order.stockDisposition&&order.inventoryScheme==='market-lots'?'Stock set aside for this order':'Packing and delivery'} reveal={showAction==='pack'}>
+        <Disclosure section="packing" title={order.stockDisposition&&order.inventoryScheme==='market-lots'?'Stock set aside for this order':'Packing and delivery'}>
           {order.warehouseName&&<p>Dispatch location: {order.warehouseName}</p>}
-          {order.inventoryScheme==='market-lots'&&(mayPack||can('stock.read')||mayDispatch)&&<Packing path={endpoint+'/'+order._id+'/picking'} order={order} enabled={mayPack&&order.canPack&&order.status==='processing'&&order.stockDisposition==='reserved'&&!order.packing?.completedAt} busy={busy} change={body=>change('/packing',body)} stockLink={can('stock.read')?stockLink:undefined}/>}
+          {order.inventoryScheme==='market-lots'&&(mayPack||can('stock.read')||mayDispatch)&&<Packing path={endpoint+'/'+order._id+'/picking'} order={order} enabled={false} busy={busy} change={body=>change('/packing',body)} stockLink={can('stock.read')?stockLink:undefined}/>}
         </Disclosure>
-        <Disclosure title="Tracking" section="shipment" reveal={['booking','handover','tracking'].includes(showAction)||record?.section==='shipment'}>
+        <Disclosure title="Courier and tracking" section="shipment" reveal={record?.section==='shipment'}>
           {order.courierName&&<p>Courier: {order.courierName}</p>}
           {order.shippingDescription&&<p>{order.shippingDescription}</p>}
           {order.trackingReference&&<p>Tracking number · {order.trackingReference}</p>}
@@ -228,23 +217,7 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
           {order.shipment?.pickupDate&&<p>Scheduled pickup · {order.shipment.pickupDate}</p>}
           {order.shipment?.handedOverAt&&<p>Actual handover · {time(order.shipment.handedOverAt)}</p>}
           {order.shipment?.issue&&<AdminNotice error>{order.shipment.issue.note}</AdminNotice>}
-          {order.packing?.completedAt&&order.status==='processing'&&mayDispatch&&<>
-            <Disclosure title={order.shipment?.stage?'Edit courier booking':'Record courier booking'} reveal={showAction==='booking'}>
-              <Booking order={order} busy={busy} change={body=>change('/shipment',body)}/>
-            </Disclosure>
-            {!!order.shipment?.stage&&!order.shipment.issue&&<>
-              {!pickup&&<button className="adm-button" disabled={busy} onClick={()=>void change('/shipment',{action:'pickup'})}>Waiting for pickup</button>}
-              <Disclosure title="Record actual handover" reveal={showAction==='handover'}>
-                <form className="market-order-form" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);void change('',{status:'dispatched',deliveryEvidence:form.get('evidence'),...carrierTime(form)});}}>
-                  <p>Record this after the courier has taken the parcel. This removes the packed units from stock once.</p>
-                  <label>Handover reference or confirmation<input name="evidence" required maxLength={500}/></label>
-                  <label>Actual handover time (optional)<input name="carrierTime" type="datetime-local"/><small>Uses your device’s time zone. Leave blank to record it now.</small></label>
-                  <button className="adm-button-primary" disabled={busy}>Record handover</button>
-                </form>
-              </Disclosure>
-            </>}
-          </>}
-          {['dispatched','delivered'].includes(order.status)&&mayDispatch&&<Delivery order={order} change={body=>change('',body)} busy={busy}/>}
+          {['dispatched','delivered'].includes(order.status)&&mayDispatch&&<EditTracking order={order} change={body=>change('',body)} busy={busy}/>}
           {!shipments&&(order.packing?.completedAt||['dispatched','delivered'].includes(order.status))&&<button className="adm-text-button" onClick={()=>openRecord(market,'Shipments & tracking',undefined,{orderId:order._id,section:'shipment'})}>Open delivery workspace</button>}
         </Disclosure>
         <Disclosure title="Returns and cancellations">
@@ -291,50 +264,12 @@ function Packing({path,order,enabled,busy,change,stockLink}:{path:string;order:O
   </>;
 }
 
-function Booking({order,busy,change}:{order:Order;busy:boolean;change:(body:unknown)=>Promise<void>}){
-  const parcel=order.shipment?.parcel;
-  async function submit(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();
-    const form=new FormData(e.currentTarget);
-    const measures=['weightGrams','lengthCm','widthCm','heightCm'].filter(key=>form.get(key));
-    await change({action:'book',serviceId:order.shippingMethod,bookingReference:form.get('bookingReference'),trackingReference:form.get('trackingReference'),trackingUrl:form.get('trackingUrl'),labelReference:form.get('labelReference'),pickupDate:form.get('pickupDate'),...Object.fromEntries(measures.map(key=>[key,Number(form.get(key))]))});
-  }
-  return <>
-    <form className="market-order-form" onSubmit={submit}>
-      <p>Book through the approved courier’s portal before entering the reference here.</p>
-      <label>Delivery service<select required defaultValue={order.shippingMethod??''}><option value="">No service assigned</option>{order.shippingMethod&&<option value={order.shippingMethod}>{order.shippingDescription??'Assigned service'}</option>}</select></label>
-      <label>Booking reference<input name="bookingReference" defaultValue={order.shipment?.bookingReference} maxLength={120}/></label>
-      <label>Tracking number (if issued)<input name="trackingReference" defaultValue={order.shipment?.trackingReference} maxLength={120}/></label>
-      <label>Official tracking link (optional)<input type="url" name="trackingUrl" defaultValue={order.shipment?.trackingUrl} maxLength={500} placeholder="https://"/></label>
-      <label>Scheduled pickup date (optional)<input name="pickupDate" type="date" defaultValue={order.shipment?.pickupDate}/></label>
-      <details className="order-work-section"><summary>Parcel and label details</summary><div className="market-order-form">
-        <label>Shipping label reference<input name="labelReference" defaultValue={order.shipment?.labelReference} maxLength={160}/></label>
-        {Object.entries({weightGrams:'Weight (g)',lengthCm:'Length (cm)',widthCm:'Width (cm)',heightCm:'Height (cm)'}).map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="1" max={key==='weightGrams'?100000:500} defaultValue={parcel?.[key]}/></label>)}
-      </div></details>
-      <button className="adm-button-primary" disabled={busy||!order.shippingMethod}>Save booking</button>
-    </form>
-    <Disclosure title="Report booking problem"><form className="market-order-form" onSubmit={e=>{e.preventDefault();void change({action:'problem',note:new FormData(e.currentTarget).get('note')});}}>
-      <label>What happened?<input name="note" required maxLength={500}/></label><button className="adm-button" disabled={busy}>Save booking problem</button>
-    </form></Disclosure>
-  </>;
-}
-
-function Delivery({order,change,busy}:{order:Order;change:(body:unknown)=>Promise<void>;busy:boolean}){
-  const options=carrierNext[order.deliveryState??'handed_to_courier'];
-  return <>
-    {order.status==='dispatched'&&!!options?.length&&<form className="market-order-form" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);const date=carrierTime(form);form.delete('carrierTime');const data=Object.fromEntries(form);void change({...data,...date,...(data.deliveryState==='delivered'?{status:'delivered'}:{})});}}>
-      <label>Courier update<select name="deliveryState" aria-label="Courier update" required defaultValue=""><option value="">Choose the reported status</option>{options.map(value=><option key={value} value={value}>{labels[value]}</option>)}</select></label>
-      <label>Carrier update or evidence reference<input name="deliveryEvidence" required maxLength={500}/></label>
-      <label>Time reported by the courier (optional)<input name="carrierTime" type="datetime-local"/><small>Uses your device’s time zone.</small></label>
-      <label>Location reported by the courier (optional)<input name="deliveryLocation" maxLength={120}/></label>
-      <button className="adm-button-primary" disabled={busy}>Save delivery update</button>
-    </form>}
-    <Disclosure title="Edit tracking details"><form className="market-order-form" onSubmit={e=>{e.preventDefault();void change(Object.fromEntries(new FormData(e.currentTarget)));}}>
-      <label>Tracking number<input name="trackingReference" defaultValue={order.trackingReference} maxLength={120}/></label>
-      <label>Official tracking link<input name="trackingUrl" type="url" defaultValue={order.trackingUrl} maxLength={500} /></label>
-      <button className="adm-button" disabled={busy}>Save tracking details</button>
-    </form></Disclosure>
-  </>;
+function EditTracking({order,change,busy}:{order:Order;change:(body:unknown)=>Promise<void>;busy:boolean}){
+  return <Disclosure title="Edit tracking number"><form className="market-order-form" onSubmit={e=>{e.preventDefault();void change(Object.fromEntries(new FormData(e.currentTarget)));}}>
+    <label>Tracking number<input name="trackingReference" defaultValue={order.trackingReference} maxLength={120}/></label>
+    <label>Official tracking link<input name="trackingUrl" type="url" defaultValue={order.trackingUrl} maxLength={500} /></label>
+    <button className="adm-button" disabled={busy}>Save tracking details</button>
+  </form></Disclosure>;
 }
 
 function RequestForm({order,change,busy}:{order:Order;change:(body:unknown)=>Promise<void>;busy:boolean}){
@@ -371,5 +306,146 @@ function PaymentRecord({path}:{path:string}){
     <p>{data.reference} · {payment(data)}{typeof data.totalPence==='number'?' · '+adminMoney(data.totalPence,data.currency):''}</p>
     {data.payment?.providerReference&&<p>Provider reference · {data.payment.providerReference}</p>}
     {data.collection?.reference&&<p>Cash receipt · {data.collection.reference}</p>}
+  </>;
+}
+
+type Change=(path:string,body:unknown)=>Promise<void>;
+type StepKey='payment'|'pack'|'book'|'handover'|'deliver';
+const stepTitles:Record<StepKey,string>={payment:'Payment',pack:'Pack the order',book:'Book the courier',handover:'Hand the parcel to the courier',deliver:'Delivery'};
+function currentStep(order:Order):StepKey|'done'|'cancelled'{
+  if(order.status==='cancelled')return 'cancelled';
+  if(['delivered','fulfilled'].includes(order.status))return 'done';
+  if(order.status==='dispatched')return 'deliver';
+  if(!order.canPack)return 'payment';
+  if(!order.packing?.completedAt)return 'pack';
+  if(!order.shipment?.stage||order.shipment.issue)return 'book';
+  return 'handover';
+}
+function stepSummary(key:StepKey,order:Order,time:(value?:string)=>string){
+  switch(key){
+    case 'payment':return payment(order);
+    case 'pack':return order.packing?.completedAt?'Packed · '+time(order.packing.completedAt):'';
+    case 'book':return order.shipment?.stage?[order.courierName,order.shipment.trackingReference||order.shipment.bookingReference].filter(Boolean).join(' · '):'';
+    case 'handover':return order.shipment?.handedOverAt?'Collected · '+time(order.shipment.handedOverAt):['dispatched','delivered'].includes(order.status)?'Collected by courier':'';
+    case 'deliver':return order.status==='delivered'?'Delivered':'';
+  }
+}
+function OrderSteps({order,busy,mayPack,mayDispatch,pickingPath,change,time,error}:{order:Order;busy:boolean;mayPack:boolean;mayDispatch:boolean;pickingPath:string;change:Change;time:(value?:string)=>string;error?:string}){
+  const current=currentStep(order);
+  const keys:StepKey[]=['payment','pack','book','handover','deliver'];
+  const index=current==='done'?keys.length:current==='cancelled'?-1:keys.indexOf(current);
+  if(current==='cancelled')return <section className="order-steps order-steps-ended"><h3>This order was cancelled.</h3><p>Any stock held for it has been released. See the activity history below.</p></section>;
+  return <section className="order-steps" aria-label="Order progress">
+    <div className="order-steps-head">
+      <h3>{current==='done'?'Order complete':'Next: '+stepTitles[current]}</h3>
+      <span>{Math.min(index,keys.length)} of {keys.length} done</span>
+    </div>
+    <ol>{keys.map((key,position)=>{
+      const state=position<index?'done':position===index?'current':'upcoming';
+      return <li key={key} className={'order-step order-step-'+state} aria-current={state==='current'?'step':undefined}>
+        <span className="order-step-marker" aria-hidden="true">{state==='done'?<Check size={14}/>:position+1}</span>
+        <div className="order-step-body">
+          <strong>{stepTitles[key]}</strong>
+          {state==='done'&&<small>{stepSummary(key,order,time)}</small>}
+          {state==='upcoming'&&<small>{({payment:'',pack:'After payment is confirmed',book:'After packing',handover:'After the courier is booked',deliver:'After the courier collects the parcel'} as Record<StepKey,string>)[key]}</small>}
+          {state==='current'&&<div className="order-step-work">
+            {error&&<AdminNotice error>{error}</AdminNotice>}
+            {key==='payment'&&<PaymentStep order={order}/>}
+            {key==='pack'&&<PackStep order={order} busy={busy} mayPack={mayPack} pickingPath={pickingPath} change={change}/>}
+            {key==='book'&&<BookStep order={order} busy={busy} mayDispatch={mayDispatch} change={change}/>}
+            {key==='handover'&&<HandoverStep order={order} busy={busy} mayDispatch={mayDispatch} change={change}/>}
+            {key==='deliver'&&<DeliverStep order={order} busy={busy} mayDispatch={mayDispatch} change={change}/>}
+          </div>}
+        </div>
+      </li>;
+    })}</ol>
+    {current==='done'&&<p className="order-steps-done">The parcel has been delivered. If the customer asks for a return, it appears in Returns &amp; Refunds.</p>}
+  </section>;
+}
+function PaymentStep({order}:{order:Order}){
+  if(isCod(order))return <p>The customer pays cash on delivery. You can pack this order now.</p>;
+  return <p>{order.paymentStatus==='failed'?'The payment failed. Wait for the customer to pay again before packing.':'Waiting for the payment to be confirmed. This page updates when the payment arrives.'}</p>;
+}
+function PackStep({order,busy,mayPack,pickingPath,change}:{order:Order;busy:boolean;mayPack:boolean;pickingPath:string;change:Change}){
+  if(!mayPack)return <p>A team member with packing access packs this order.</p>;
+  if(order.inventoryScheme!=='market-lots'||order.stockDisposition!=='reserved')return <p>This order has no stock set aside. Check the stock before packing.</p>;
+  if(!order.packing?.startedAt)return <>
+    <p>Collect the products listed under Order details, then tick each one as you put it in the parcel.</p>
+    <button type="button" className="adm-button-primary" disabled={busy} onClick={()=>void change('/packing',{action:'start'})}>Start packing</button>
+  </>;
+  return <>
+    <p>Tick each item as you put it in the parcel, then confirm.</p>
+    <Packing path={pickingPath} order={order} enabled busy={busy} change={body=>change('/packing',body)}/>
+  </>;
+}
+function BookStep({order,busy,mayDispatch,change}:{order:Order;busy:boolean;mayDispatch:boolean;change:Change}){
+  if(!mayDispatch)return <p>A team member with delivery access books the courier.</p>;
+  const issue=order.shipment?.issue;
+  async function submit(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const form=new FormData(e.currentTarget);
+    const measures=['weightGrams','lengthCm','widthCm','heightCm'].filter(key=>form.get(key));
+    await change('/shipment',{action:'book',serviceId:order.shippingMethod,bookingReference:form.get('bookingReference'),trackingReference:form.get('trackingReference'),
+      trackingUrl:form.get('trackingUrl'),labelReference:form.get('labelReference'),pickupDate:form.get('pickupDate'),...Object.fromEntries(measures.map(key=>[key,Number(form.get(key))]))});
+  }
+  return <>
+    {issue&&<AdminNotice error>Booking problem: {issue.note}. Fix it with the courier, then save the booking again.</AdminNotice>}
+    <p>Book the parcel on {order.courierName?order.courierName+'’s':'the courier’s'} website{order.shippingDescription?' ('+order.shippingDescription+')':''}, then enter the tracking number they give you.</p>
+    <form className="market-order-form" onSubmit={submit}>
+      <label>Tracking number<input name="trackingReference" defaultValue={order.shipment?.trackingReference} maxLength={120} placeholder="e.g. AB123456789GB"/></label>
+      <label><span>Booking reference <span className="field-optional">(optional)</span></span><input name="bookingReference" defaultValue={order.shipment?.bookingReference} maxLength={120}/></label>
+      <details className="order-step-more"><summary>More details (optional)</summary><div className="market-order-form">
+        <label>Official tracking link<input type="url" name="trackingUrl" defaultValue={order.shipment?.trackingUrl} maxLength={500} placeholder="Filled in automatically from the courier settings"/></label>
+        <label>Pickup date<input name="pickupDate" type="date" defaultValue={order.shipment?.pickupDate}/></label>
+        <label>Shipping label reference<input name="labelReference" defaultValue={order.shipment?.labelReference} maxLength={160}/></label>
+        {Object.entries({weightGrams:'Weight (g)',lengthCm:'Length (cm)',widthCm:'Width (cm)',heightCm:'Height (cm)'}).map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="1" max={key==='weightGrams'?100000:500} defaultValue={order.shipment?.parcel?.[key]}/></label>)}
+      </div></details>
+      <button className="adm-button-primary" disabled={busy||!order.shippingMethod}>Save courier booking</button>
+      {!order.shippingMethod&&<small>This order has no delivery service. Check Delivery Rates in Store Settings.</small>}
+    </form>
+  </>;
+}
+function HandoverStep({order,busy,mayDispatch,change}:{order:Order;busy:boolean;mayDispatch:boolean;change:Change}){
+  const [editing,setEditing]=useState(false);
+  if(!mayDispatch)return <p>A team member with delivery access records the handover.</p>;
+  if(editing)return <><BookStep order={order} busy={busy} mayDispatch change={async(path,body)=>{await change(path,body);setEditing(false);}}/>
+    <button type="button" className="adm-text-button" onClick={()=>setEditing(false)}>Keep the current booking</button></>;
+  return <>
+    <p>When the courier collects the parcel (or you drop it off), confirm it here. The units then leave your stock and the customer sees “Handed to courier”.</p>
+    <form className="market-order-form" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);
+      void change('',{status:'dispatched',deliveryEvidence:String(form.get('evidence')||'').trim()||'Collected by '+(order.courierName||'courier'),...carrierTime(form)});}}>
+      <label><span>Note <span className="field-optional">(optional, e.g. drop-off receipt number)</span></span><input name="evidence" maxLength={500}/></label>
+      <details className="order-step-more"><summary>It was collected earlier</summary><label>Collection time<input name="carrierTime" type="datetime-local"/><small>Leave empty to use the current time.</small></label></details>
+      <button className="adm-button-primary" disabled={busy}>Courier has the parcel</button>
+    </form>
+    <div className="order-step-secondary">
+      <button type="button" className="adm-text-button" onClick={()=>setEditing(true)}>Change booking details</button>
+      <Disclosure title="Report a booking problem"><form className="market-order-form" onSubmit={e=>{e.preventDefault();void change('/shipment',{action:'problem',note:new FormData(e.currentTarget).get('note')});}}>
+        <label>What happened?<input name="note" required maxLength={500}/></label><button className="adm-button" disabled={busy}>Save problem</button>
+      </form></Disclosure>
+    </div>
+  </>;
+}
+function DeliverStep({order,busy,mayDispatch,change}:{order:Order;busy:boolean;mayDispatch:boolean;change:Change}){
+  if(!mayDispatch)return <p>The parcel is with the courier.</p>;
+  const state=order.deliveryState??'handed_to_courier';
+  const options=(carrierNext[state]??[]).filter(value=>value!=='delivered');
+  return <>
+    <p>The parcel is with {order.courierName||'the courier'}{state!=='handed_to_courier'?' · '+labels[state]:''}. When the courier’s tracking shows it was delivered, confirm it here.</p>
+    {order.trackingUrl&&<a className="adm-text-button" href={order.trackingUrl} target="_blank" rel="noreferrer">Check the courier’s tracking</a>}
+    <form className="market-order-form" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);
+      void change('',{status:'delivered',deliveryState:'delivered',deliveryEvidence:String(form.get('evidence')||'').trim()||'Delivered (courier tracking)',...carrierTime(form)});}}>
+      <label><span>Proof of delivery <span className="field-optional">(optional)</span></span><input name="evidence" maxLength={500} placeholder="e.g. Signed by customer"/></label>
+      <button className="adm-button-primary" disabled={busy}>Mark as delivered</button>
+    </form>
+    {!!options.length&&<div className="order-step-secondary"><Disclosure title="Something else happened (delay, failed delivery…)">
+      <form className="market-order-form" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);const date=carrierTime(form);form.delete('carrierTime');
+        void change('',{...Object.fromEntries(form),...date});}}>
+        <label>What did the courier report?<select name="deliveryState" required defaultValue=""><option value="">Choose…</option>{options.map(value=><option key={value} value={value}>{labels[value]}</option>)}</select></label>
+        <label>Courier message or reference<input name="deliveryEvidence" required maxLength={500}/></label>
+        <label><span>Where <span className="field-optional">(optional)</span></span><input name="deliveryLocation" maxLength={120}/></label>
+        <button className="adm-button" disabled={busy}>Save update</button>
+      </form>
+    </Disclosure></div>}
   </>;
 }

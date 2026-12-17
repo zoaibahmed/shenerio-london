@@ -286,7 +286,7 @@
 }
 .account-order {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 18px;
   padding: 23px 0;
   border-bottom: 1px solid #e9e0d5;
@@ -294,11 +294,14 @@
 .account-order h3 {
   font-size: 13px;
 }
-.account-order p {
+.account-order-head p {
   font-size: 12px;
-  text-transform: capitalize;
+  color: #6a5d62;
+  margin-top: 3px;
 }
-.account-order strong {
+.account-order-main { flex: 1; min-width: 0; }
+.account-order-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.account-order-total {
   font-weight: 400;
   font-size: 17px;
   margin-left: auto;
@@ -449,7 +452,7 @@
   .account-order h3 {
     font-size: 11px;
   }
-  .account-order strong {
+  .account-order-total {
     font-size: 15px;
   }
   .account-welcome {
