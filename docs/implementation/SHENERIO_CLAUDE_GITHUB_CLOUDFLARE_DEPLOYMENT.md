@@ -182,3 +182,35 @@ The owner decided to deploy on their own VPS with a domain. These changes prepar
 - **Cloudflare build fault, now fixed.** The first `shenerio-london` deployment (`f67d01d4`) was built from Git Bash on Windows, which rewrote `VITE_API_URL=/api/v1` to `C:/Program Files/Git/api/v1`, so that storefront could not reach the API. It was rebuilt from PowerShell and redeployed as `302fc316`. The live bundle now contains `"/api/v1"` (verified). Linux builds on a VPS or in CI are not affected. `build-release.sh` and the Pages workflow template now refuse a bundle containing `Program Files/Git`.
 - **npm registry.** `app/.npmrc` forced `registry.npmmirror.com`, which timed out. It was removed, and the two lockfile entries now use `registry.npmjs.org`. A clean `npm ci` with an empty cache succeeds.
 - **Fresh clone from GitHub (`9e1f2c9`).** `build-release.sh` (with only its Node-24 check bypassed, because this machine has Node 25) completed with exit code 0. It staged `RELEASE_ID`, `backend/` (with production dependencies, 0 vulnerabilities) and `frontend/`, with no localhost address in the bundle. In the clone, backend `hosted-test` + `pricing` tests passed 23/23 and app content tests passed 39/39. Server scripts arrive with Unix line endings.
+
+## 10. Live on the owner's VPS: https://nobleadmin.online (17 December 2026)
+
+The owner's VPS agent deployed the test store with `deploy/vps/AGENT_PROMPT_nobleadmin.md` on a shared server: Ubuntu 24.04.4, host nginx 1.24.0 serving 44 other site names, and one rootless Podman container.
+
+| Item | Value |
+| --- | --- |
+| Public URL | https://nobleadmin.online (`www` → 301 to the apex). The tester login is user `shenerio`, password held by the owner. |
+| DNS | Cloudflare *DNS only*; A records for `@` and `www` → `84.247.164.10` (verified at the authoritative `fay.ns.cloudflare.com`) |
+| Release | `test-20261217-1810-d0911c3` at `/srv/shenerio/current` |
+| Node.js | Private v24.24.0 in `/opt/node24`; the system Node v22.23.2 is unchanged |
+| API | `shenerio-test-api.service` on `127.0.0.1:4100` (port 4000 belongs to another app), MemoryMax 512M, about 150 MiB in use |
+| HTTPS | Let's Encrypt via `certbot --nginx`, covering `nobleadmin.online` and `www.nobleadmin.online`, expiring 2027-03-17; `certbot.timer` active |
+| Build | Inside `systemd-run --scope` (MemoryMax 1100M), 2m23s; available RAM never fell below about 1.8 GiB |
+
+**Shared-server safety (agent's before/after comparison):** all 44 existing sites returned the same status codes and the Podman container kept running. The only nginx files added were `sites-enabled/nobleadmin.online` and `snippets/shenerio-api-proxy.conf`, with no existing file modified. The only new port and service are `127.0.0.1:4100` and `shenerio-test-api`. There were no firewall, Docker or package-upgrade changes; the only new packages were `apache2-utils` and its two libraries.
+
+### Verified from outside the server (this machine)
+
+| Request | Result |
+| --- | --- |
+| `GET https://nobleadmin.online/` | 401, `WWW-Authenticate: Basic realm="SHENERIO test store"`, HSTS, `X-Robots-Tag: noindex, nofollow` |
+| `GET http://nobleadmin.online/`, `GET https://www.nobleadmin.online/` | 301 → `https://nobleadmin.online/` |
+| `GET /api/v1/health` | 200 JSON `{"status":"ok","database":"connected","isolatedTest":true,"clientReview":false,"hostedTest":true}` |
+| `GET /api/v1/products` without the tester login | 401 (site lock) |
+| `POST /api/v1/payment-events/GB/stripe/test`, unsigned | 401 JSON from the API (reachable without the site login; the signature is enforced) |
+| `GET /api/other` | 404 JSON |
+| `http://84.247.164.10:4100` from the internet | No connection (API is loopback-only) |
+
+**Known exposure (owner's decision):** the MongoDB user password and the Gmail app password were pasted into a chat during setup. The owner chose to keep them for this test phase; they should be replaced before any production use. The four server secrets were regenerated on the server afterwards.
+
+**Still to do:** create the owner account, run the authenticated `smoke-test-store.mjs`, enter the Stripe Test keys and webhook, then run the online payment, refund, stock and role tests.
