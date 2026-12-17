@@ -28,6 +28,7 @@ const JournalArticle = lazy(() => import('@/pages/JournalArticle'))
 const Faq = lazy(() => import('@/pages/Faq'))
 const Contact = lazy(() => import('@/pages/Contact'))
 const Checkout = lazy(() => import('@/pages/Checkout'))
+const GuestOrder = lazy(() => import('@/pages/GuestOrder'))
 const CustomerInformation = lazy(() => import('@/pages/CustomerInformation').then(module => ({ default: module.CustomerInformation })))
 const NotFound = lazy(() => import('@/pages/CustomerInformation').then(module => ({ default: module.NotFound })))
 
@@ -116,7 +117,7 @@ export default function App() {
               <Route path="/privacy-policy" element={<CustomerInformation topic="privacy" />} />
               <Route path="/cookie-policy" element={<CustomerInformation topic="cookies" />} />
               <Route path="/terms-conditions" element={<CustomerInformation topic="terms" />} />
-              <Route path="/order-tracking" element={<CustomerInformation topic="tracking" />} />
+              <Route path="/order-tracking" element={<GuestOrder />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </RouteEntrance>

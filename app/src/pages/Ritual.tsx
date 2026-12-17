@@ -1,3 +1,4 @@
+import { useCart } from '@/context/CartContext';
 import HomeVideoBand from '@/components/HomeVideoBand'
 import { detailFilm } from '@/data/homepage'
 import { Link } from 'react-router'
@@ -120,6 +121,7 @@ function RitualBlock({ title, subtitle, steps }: { title: string; subtitle: stri
 }
 
 export default function Ritual() {
+  const { productFor, currency } = useCart();
   return (
     <div className="pt-[100px] md:pt-[116px]">
       <header className="mx-auto max-w-[900px] px-6 py-16 text-center md:py-24">
@@ -173,7 +175,7 @@ export default function Ritual() {
                 <p className="mt-5 text-[10px] tracking-luxe-sm text-[hsl(var(--ink-soft))]">{step}</p>
                 <div className="mt-1.5 flex items-baseline justify-between gap-4">
                   <h3 className="font-display text-2xl font-light">{p.name}</h3>
-                  <span className="text-sm text-[hsl(var(--ink-soft))]">{formatPrice(p.price)}</span>
+                  <span className="text-sm text-[hsl(var(--ink-soft))]">{formatPrice(productFor(p.id)?.price ?? null, currency)}</span>
                 </div>
                 <p className="mt-2 text-[13px] leading-relaxed text-[hsl(var(--ink-soft))]">{caption}</p>
               </Link>

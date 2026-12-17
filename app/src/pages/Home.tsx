@@ -1,3 +1,4 @@
+import { useCart } from '@/context/CartContext';
 import AddToBagButton from '@/components/AddToBagButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -12,27 +13,11 @@ import HouseNewsletter from '@/components/HouseNewsletter'
 import FormulationNote from '@/components/FormulationNote'
 import { products, formatPrice } from '@/data/products'
 import { textureFilm } from '@/data/homepage'
+import { homepageCampaign } from '@/data/editable-storefront'
+import { useEditorialContent } from '@/lib/editorialContent'
 
 const SLIDE_COUNT = 3
 const AUTOPLAY_MS = 6500
-
-const SLIDE_COPY = [
-  {
-    eyebrow: 'ADVANCED SKINCARE. REFINED BY DESIGN.',
-    title: 'The Art of Elevated Skincare',
-    sub: 'Born in London. Formulated and manufactured in South Korea. A considered approach to skincare, where thoughtful ingredients and everyday rituals come together.',
-  },
-  {
-    eyebrow: 'THE LUMICLEAR COLLECTION',
-    title: 'Texture, Perfected',
-    sub: 'Weightless creams and concentrated serums — sensory formulations that absorb beautifully and layer effortlessly under makeup.',
-  },
-  {
-    eyebrow: 'A LONDON VISION. SOUTH KOREAN FORMULATION.',
-    title: 'Where Two Worlds Meet',
-    sub: 'London refinement, Korean formulation innovation. Thoughtful ingredients. Considered formulations. An elevated approach to everyday skincare.',
-  },
-]
 
 const RITUAL_STEPS = [
   {
@@ -63,6 +48,9 @@ function useReducedMotion() {
 }
 
 function HeroSlider() {
+  const {content}=useEditorialContent('homepage-campaign',homepageCampaign)
+  const silk=content.images.find(image=>image.slot==='silk')??homepageCampaign.images[0]
+  const texture=content.images.find(image=>image.slot==='texture')??homepageCampaign.images[1]
   const [index, setIndex] = useState(0)
   const [interacting, setInteracting] = useState(false)
   const [slideTwoReady, setSlideTwoReady] = useState(false)
@@ -108,14 +96,14 @@ function HeroSlider() {
       {/* Slide 1 — silk still */}
       <div className={slideCls(0)} aria-hidden={index !== 0}>
         <picture>
-          <source
+          {silk.src===homepageCampaign.images[0].src&&<source
             type="image/webp"
             srcSet="/assets/hero-still-1-768.webp 768w, /assets/hero-still-1-1600.webp 1600w"
             sizes="100vw"
-          />
+          />}
           <img
-            src="/assets/hero-still-1.jpg"
-            alt="Blush pink silk draped in soft folds"
+            src={silk.src}
+            alt={silk.alt}
             width="2048"
             height="1152"
             fetchPriority="high"
@@ -128,14 +116,14 @@ function HeroSlider() {
       <div className={slideCls(1)} aria-hidden={index !== 1}>
         {slideTwoReady && (
           <picture>
-            <source
+            {texture.src===homepageCampaign.images[1].src&&<source
               type="image/webp"
               srcSet="/assets/hero-still-2-768.webp 768w, /assets/hero-still-2-1600.webp 1600w"
               sizes="100vw"
-            />
+            />}
             <img
-              src="/assets/hero-still-2.jpg"
-              alt="Swirl of pale pink cream texture"
+              src={texture.src}
+              alt={texture.alt}
               width="2048"
               height="1152"
               loading="lazy"
@@ -153,23 +141,23 @@ function HeroSlider() {
 
       {/* overlay copy — crossfades with the slide */}
       <div className="hero-copy-stage pointer-events-none absolute inset-0">
-        {SLIDE_COPY.map((copy, i) => (
+        {content.sections.map((copy, i) => (
           <div
             key={i}
             aria-hidden={i !== index}
             className={`hero-copy-crossfade px-6 text-center ${i === index ? 'is-active' : ''}`}
           >
-            <p className="text-[11px] tracking-luxe text-[hsl(var(--ink))]">{copy.eyebrow}</p>
+            <p className="text-[11px] tracking-luxe text-[hsl(var(--ink))]">{copy.subheading}</p>
             {i === 0 ? (
               <h1 className="hero-title mt-5 font-display font-light text-balance md:mt-6">
-                {copy.title}
+                {copy.heading}
               </h1>
             ) : (
               <p className="hero-title mt-5 font-display font-light text-balance md:mt-6">
-                {copy.title}
+                {copy.heading}
               </p>
             )}
-            <p className="mx-auto mt-5 max-w-[540px] text-[15px] leading-[1.7] text-[hsl(var(--ink))]/80">{copy.sub}</p>
+            <p className="mx-auto mt-5 max-w-[540px] text-[15px] leading-[1.7] text-[hsl(var(--ink))]/80">{copy.paragraphs.join(' ')}</p>
             <div className={`mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row md:mt-9 ${i === index ? 'pointer-events-auto' : 'pointer-events-none'}`}>
               <Link
                 to="/shop"
@@ -227,6 +215,7 @@ function HeroSlider() {
 }
 
 export default function Home() {
+  const { productFor, currency } = useCart();
   return (
     <div>
       <HeroSlider />
@@ -278,7 +267,7 @@ export default function Home() {
                       <h3 className="font-display text-[26px] font-light leading-[1.2]">{p.name}</h3>
                       <p className="mt-1.5 text-[13px] leading-relaxed text-[hsl(var(--ink-soft))]">{p.descriptor}</p>
                     </div>
-                    <span className="shrink-0 font-display text-xl font-light">{formatPrice(p.price)}</span>
+                    <span className="shrink-0 font-display text-xl font-light">{formatPrice(productFor(p.id)?.price ?? null, currency)}</span>
                   </div>
                   <span className="mt-4 inline-block text-[11px] tracking-luxe-sm underline underline-offset-8 decoration-[hsl(var(--border))] transition-opacity duration-300 group-hover:opacity-50">
                     DISCOVER THE {p.id === 'serum' ? 'SERUM' : 'CREAM'}

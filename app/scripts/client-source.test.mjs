@@ -49,7 +49,7 @@ test('the collection preserves both client introductions and closing statements 
   assert.equal(collectionCopy.introduction.length,2)
   assert.equal(collectionCopy.closing.length,2)
   assert.deepEqual(collectionCopy.products.map(item=>item.id),['serum','cream'])
-  assert.deepEqual(products.map(item=>item.price),[26,36])
+  assert.deepEqual(products.map(item=>item.price),[24.9,29.9])
   assert.ok(collectionCopy.products.every(item=>item.description && item.reviewCopy.length===2))
 })
 test('Formulation retains the full client introduction and every required education chapter',()=>{

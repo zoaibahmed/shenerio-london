@@ -35,7 +35,7 @@ export default function Shop() {
                     {p.shortDescription}
                   </p>
                   <div className="mt-auto pt-6">
-                    <p className="font-display text-2xl font-light">{formatPrice(p.price)}</p>
+                    <p className="font-display text-2xl font-light">{formatPrice(p.price, p.currency)}</p>
                     <div className="mt-6 flex justify-center gap-3">
                       <AddToBagButton productId={p.id} className="bg-[hsl(var(--ink))] px-8 py-3.5 text-[11px] tracking-luxe-sm text-white transition-opacity duration-300 hover:opacity-80 disabled:opacity-50"/>
                       <Link

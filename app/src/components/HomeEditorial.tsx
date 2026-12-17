@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
-import { products, formatPrice } from '@/data/products'
+import { useCart } from '@/context/CartContext';
+import { products as editorialProducts, formatPrice } from '@/data/products'
 import { useNearbyMedia } from '@/lib/useNearbyMedia'
 
 export function HomeIntroduction() {
@@ -14,16 +15,21 @@ export function HomeIntroduction() {
 }
 
 export function HomeCollection() {
-  const { ref, nearby } = useNearbyMedia()
+  const { ref, nearby } = useNearbyMedia();
+  const { productFor, currency } = useCart();
+  const products = editorialProducts.map(product => {
+    const local = productFor(product.id);
+    return { ...product, price: local ? local.price : currency === 'GBP' ? product.price : null, currency };
+  });
   return <section ref={ref} className="home-collection" id="collection" aria-labelledby="home-collection-title">
     <div className="home-shell"><div className="home-section-heading"><div><p className="home-kicker">The inaugural collection</p><h2 id="home-collection-title">LUMICLEAR.<br />Two expressions of care.</h2></div><p>A fluid serum.<br />A nourishing cream.<br />One considered daily ritual.</p></div>
       <div className="home-product-pair">{products.map((product,index) => <article className={`home-product home-product-${index}`} key={product.id}>
-        <Link className="home-product-image" to={`/product/${product.slug}`} aria-label={`${index?'Nourish.':'Treat.'} LUMICLEAR / 0${index+1}. Discover ${product.name}, ${formatPrice(product.price)}`}>
+        <Link className="home-product-image" to={`/product/${product.slug}`} aria-label={`${index?'Nourish.':'Treat.'} LUMICLEAR / 0${index+1}. Discover ${product.name}, ${formatPrice(product.price, product.currency)}`}>
           <div className={`home-product-setting home-product-setting--${product.id}`} aria-hidden="true"><span className="home-product-plinth" /><span className="home-product-shadow" /><img className={`home-official-pack home-official-pack--${product.id}`} src={`/assets/hero-${product.id}-pack.webp`} alt="" width={index?1148:634} height={index?1100:1726} loading="lazy" /></div>
           <img decoding="async" className="home-product-alternate" onLoad={event=>{event.currentTarget.dataset.ready='true'}} src={product.lifestyleImage} alt={`${product.name} in its supplied pink packaging, in an illustrative editorial setting.`} width="1400" height="1200" loading={nearby?'eager':'lazy'} />
           <span className="home-product-gesture" aria-hidden="true">{index?'Nourish.':'Treat.'}</span><span className="home-product-image-caption">LUMICLEAR / 0{index+1}<span aria-hidden="true">↗</span></span>
         </Link>
-        <div className="home-product-caption"><div><p className="home-kicker">0{index+1} / {index?'Nourish':'Treat'}</p><h3><Link to={`/product/${product.slug}`}>{product.name}</Link></h3><p>{index?'A moisturising cream to follow your serum.':'A lightweight serum for your daily skincare routine.'}</p></div><span>{formatPrice(product.price)}<small>GBP</small></span></div>
+        <div className="home-product-caption"><div><p className="home-kicker">0{index+1} / {index?'Nourish':'Treat'}</p><h3><Link to={`/product/${product.slug}`}>{product.name}</Link></h3><p>{index?'A moisturising cream to follow your serum.':'A lightweight serum for your daily skincare routine.'}</p></div><span>{formatPrice(product.price, product.currency)}{product.price !== null && <small>{product.currency}</small>}</span></div>
         <Link className="home-text-link" to={`/product/${product.slug}`}>Discover the {index?'cream':'serum'} <span aria-hidden="true">↗</span></Link>
       </article>)}</div>
     </div>

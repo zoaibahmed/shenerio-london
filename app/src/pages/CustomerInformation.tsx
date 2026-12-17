@@ -11,7 +11,7 @@ export function CustomerInformation({ topic }: { topic:string }) {
   const [record,setRecord]=useState<{topic:string;body:string}>()
   const published=record?.topic===topic?record.body:undefined
   useEffect(()=>{
-    if(!['terms','privacy','returns'].includes(topic))return
+    if(!['terms','privacy','returns','shipping'].includes(topic))return
     const controller=new AbortController()
     void api<{policy:{body:string}|null}>('/store-policies/'+topic,'GET',undefined,{},controller.signal)
       .then(result=>setRecord(result.policy?{topic,body:result.policy.body}:undefined))

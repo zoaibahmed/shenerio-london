@@ -3,7 +3,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Link } from 'react-router'
 import Reveal from '@/components/Reveal'
 import { contactPayload, validateContact, type ContactValues } from '@/lib/contact'
+import { countryPreference } from '@/lib/countries';
 import { openCustomerCare } from '@/lib/customerCare'
+import { api } from '@/lib/api'
 
 const initialForm: ContactValues = { name: '', email: '', subject: '', order: '', message: '' }
 type ContactErrors = Partial<Record<keyof ContactValues, string>>
@@ -13,11 +15,19 @@ export default function Contact() {
   const [errors, setErrors] = useState<ContactErrors>({})
   const [state, setState] = useState<'idle' | 'pending' | 'received' | 'unavailable' | 'error'>('idle')
   const [receipt, setReceipt] = useState('')
+  const [contact, setContact] = useState<{email:string;phone:string}>()
   const formRef = useRef<HTMLFormElement>(null)
   const statusRef = useRef<HTMLDivElement>(null)
   const request = useRef<AbortController | null>(null)
 
   useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => {
+    const controller=new AbortController()
+    void api<{email:string;phone:string}>('/store-contact','GET',undefined,{},controller.signal)
+      .then(value=>{if(!controller.signal.aborted)setContact(value)})
+      .catch(()=>{})
+    return ()=>controller.abort()
+  },[])
   useEffect(() => { if (state === 'received') statusRef.current?.focus() }, [state])
 
   const set = (key: keyof ContactValues) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -60,7 +70,7 @@ export default function Contact() {
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(contactPayload(form)),
+        body: JSON.stringify({ ...contactPayload(form), marketCode: countryPreference() }),
       })
       const result = await response.json().catch(() => null)
       if (controller.signal.aborted) return
@@ -107,10 +117,10 @@ export default function Contact() {
           <div className="border-t border-[hsl(var(--border))] pt-6">
             <h2 className="text-[11px] tracking-luxe-sm">CUSTOMER SERVICE</h2>
             <p className="mt-4 font-display text-2xl font-light">London, United Kingdom</p>
-            <p className="mt-3 text-sm leading-[1.7] text-[hsl(var(--ink-soft))]">
-              Our customer service email and enquiry delivery connection will be confirmed at launch. The form will
-              confirm receipt only after a connected service returns a valid receipt.
-            </p>
+            {contact?.email||contact?.phone?<address className="mt-3 grid gap-2 break-all text-sm not-italic leading-[1.7] text-[hsl(var(--ink-soft))]">
+              {contact.email&&<a className="underline" href={'mailto:'+encodeURIComponent(contact.email)}>{contact.email}</a>}
+              {contact.phone&&<a className="underline" href={'tel:'+contact.phone.replace(/[^+0-9]/g,'')}>{contact.phone}</a>}
+            </address>:<p className="mt-3 text-sm leading-[1.7] text-[hsl(var(--ink-soft))]">You can send a message using the enquiry form or open Customer Care below.</p>}
           </div>
           <div className="border-t border-[hsl(var(--border))] pt-6">
             <h2 className="text-[11px] tracking-luxe-sm">ENQUIRY GUIDANCE</h2>

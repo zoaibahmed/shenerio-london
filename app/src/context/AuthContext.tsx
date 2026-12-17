@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Navigate } from "react-router";
-import { api, abortSessionRequests } from "@/lib/api";
+import { api, abortSessionRequests, browserCookieSessions, cookieSessionMarker } from "@/lib/api";
 export type AccountProfile = {
   _id: string;
   name?: string;
@@ -54,7 +54,7 @@ const validations = new Map<string, Promise<AccountProfile>>();
 function validate(token: string) {
   let pending = validations.get(token);
   if (!pending) {
-    pending = api<AccountProfile>("/users/me", "GET", undefined, {
+    pending = api<AccountProfile>("/users/me", "GET", undefined, browserCookieSessions?{}:{
       Authorization: "Bearer " + token,
     });
     validations.set(token, pending);
@@ -86,10 +86,11 @@ export const isStaff = (role?: string) =>
     "ORDER_MANAGER",
     "CUSTOMER_SUPPORT",
     "CONTENT_MANAGER",
+    "MARKET_STAFF",
   ].includes(role || "");
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(() => ({
-      status: sessionStorage.getItem("shenerio-session")
+      status: browserCookieSessions || sessionStorage.getItem("shenerio-session")
         ? "checking"
         : "unauthenticated",
       user: null,
@@ -138,13 +139,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const token = sessionStorage.getItem("shenerio-session"),
       version = generation.current;
     let active = true;
-    if (token)
-      void validate(token)
+    if (token||browserCookieSessions)
+      void validate(token??cookieSessionMarker)
         .then((user) => {
-          if (active && version === generation.current)
+          if (active && version === generation.current){
+            if(browserCookieSessions)sessionStorage.setItem('shenerio-session',cookieSessionMarker);
             setState({ status: "authenticated", user, message: "" });
+          }
         })
-        .catch(() => {
+        .catch((error: {status?:number}) => {
+          if(browserCookieSessions&&active&&version===generation.current&&error.status===401){
+            sessionStorage.removeItem('shenerio-session');
+            setState({status:'unauthenticated',user:null,message:''});
+            return;
+          }
           if (active && version === generation.current)
             setState({
               status: "error",
@@ -196,10 +204,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   async function verify(code: string) {
     if (!challenge) throw Error("Please sign in again.");
-    const result = await api<{ access_token: string }>(
+    const result = await api<{ access_token?: string;signed_in?:boolean }>(
       "/auth/otp/verify", "POST", { challengeId: challenge.challengeId, code },
     );
-    await completeSignIn(result.access_token);
+    const session=browserCookieSessions&&result.signed_in?cookieSessionMarker:result.access_token;
+    if(!session)throw new Error('Sign-in could not be completed. Please try again.');
+    await completeSignIn(session);
   }
   async function resend() {
     if (!challenge) throw Error("Please sign in again.");

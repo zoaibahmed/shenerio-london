@@ -1,6 +1,8 @@
 import { Link } from 'react-router'
 import CountrySelector from './CountrySelector'
 import '../pages/RoundTwo.css'
+import {footerContent} from '@/data/editable-storefront'
+import {useEditorialContent} from '@/lib/editorialContent'
 
 const DISCOVER = [
   { to: '/', label: 'Home' },
@@ -13,14 +15,9 @@ const DISCOVER = [
 ]
 
 const HOUSE = [{to:'/our-story',label:'Our Story'},{to:'/our-philosophy',label:'Our Philosophy'},{to:'/our-future',label:'Our Future'},{to:'/founders-letter',label:'Our Founder'},{to:'/skincare-stories',label:'Skincare Stories'}]
-const CARE = [
-  { to: '/contact', label: 'Contact Us' },
-  { to: '/faq', label: 'FAQ' },
-  { to: '/faq#shipping', label: 'Shipping & Delivery' },
-  { to: '/faq#returns', label: 'Returns & Refunds' },
-]
-
 export default function Footer() {
+  const {content}=useEditorialContent('footer',footerContent)
+  const links=content.sections.filter(item=>item.heading&&item.subheading)
   return (
     <footer className="border-t border-[hsl(var(--border))] bg-white">
       <div className="mx-auto max-w-[1400px] px-6 py-16 md:px-10 md:py-20">
@@ -29,8 +26,7 @@ export default function Footer() {
             <p className="font-brand text-2xl font-medium tracking-[0.22em]">SHENERIO</p>
             <p className="mt-1 text-[10px] tracking-[0.5em] text-[hsl(var(--ink-soft))]">LONDON</p>
             <p className="mt-6 max-w-sm text-sm leading-relaxed text-[hsl(var(--ink-soft))]">
-              Advanced skincare. Refined by design. Founded in London, United Kingdom — formulated and manufactured
-              in South Korea.
+              {content.intro}
             </p>
           </div>
           <nav className="md:col-span-3" aria-label="Discover">
@@ -48,11 +44,11 @@ export default function Footer() {
           <nav className="md:col-span-2" aria-label="Customer care">
             <p className="text-[11px] tracking-luxe-sm">CUSTOMER CARE</p>
             <ul className="mt-5 space-y-3">
-              {CARE.map((l) => (
-                <li key={l.label}>
-                  <Link to={l.to} className="text-sm text-[hsl(var(--ink-soft))] transition-opacity duration-300 hover:opacity-50">
-                    {l.label}
-                  </Link>
+              {links.map((link,index) => (
+                <li key={link.subheading+'-'+index}>
+                  {link.subheading.startsWith('https://')?
+                    <a href={link.subheading} className="text-sm text-[hsl(var(--ink-soft))] transition-opacity duration-300 hover:opacity-50">{link.heading}</a>:
+                    <Link to={link.subheading} className="text-sm text-[hsl(var(--ink-soft))] transition-opacity duration-300 hover:opacity-50">{link.heading}</Link>}
                 </li>
               ))}
             </ul>

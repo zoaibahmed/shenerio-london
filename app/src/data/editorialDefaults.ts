@@ -1,8 +1,11 @@
 import chapters from './brandChapters.json';
 import {formulationIngredients} from './formulation';
 import type {EditorialContent} from '@/lib/editorialContent';
+import {homepageCampaign,footerContent} from './editable-storefront';
 export const editorialDefaults: Record<string,EditorialContent>={
  ...chapters,
+ 'homepage-campaign':homepageCampaign,
+ footer:footerContent,
  'formulation-note': {
    key: 'formulation-note',
    title: 'A Note on Our Formulations',

@@ -4,7 +4,8 @@ export interface Product {
   name: string
   descriptor: string
   tagline: string
-  price: number
+  price: number | null
+  currency?: "GBP" | "BDT"
   size: string
   image: string
   lifestyleImage: string
@@ -27,7 +28,7 @@ export const products: Product[] = [
     name: 'Lumiclear Target Serum',
     descriptor: 'Advanced Skin Barrier & Brightening Serum',
     tagline: 'Concentrated science. Exceptional skin luminosity.',
-    price: 26,
+    price: 24.9,
     size: '30ml / 1.05 fl. oz.',
     image: '/assets/serum-main.jpeg',
     lifestyleImage: '/assets/serum-lifestyle.jpg',
@@ -75,7 +76,7 @@ export const products: Product[] = [
     name: 'Lumiclear Radiance Cream',
     descriptor: 'Advanced Brightening & Skin Renewal Cream',
     tagline: 'Hyperpigmentation | Uneven Skin Tone | Dull Skin',
-    price: 36,
+    price: 29.9,
     size: '50g / 1.76 fl. oz.',
     image: '/assets/cream-main.jpeg',
     lifestyleImage: '/assets/cream-lifestyle.jpg',
@@ -118,4 +119,5 @@ export const products: Product[] = [
   },
 ]
 
-export const formatPrice = (n: number) => `£${n.toFixed(2)}`
+export const formatPrice = (amount: number | null, currency: "GBP" | "BDT" = "GBP") =>
+  amount === null ? 'Price pending' : new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(amount)

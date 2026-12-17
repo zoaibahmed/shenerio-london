@@ -1,63 +1,219 @@
-import {useEffect, useRef, useState, type FormEvent} from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import {ArrowUpRight, Check, LockKeyhole, Search, Shield, ShieldCheck, UserPlus, X} from 'lucide-react';
-import {api} from '@/lib/api';
-import {useAuth} from '@/context/AuthContext';
-import {canOpenAdminPage} from '@/lib/adminAccess';
-import {AdminEmptyState, AdminNotice, AdminSkeleton} from '@/components/admin/AdminUI';
-import PasswordField from '@/components/PasswordField';
+import { ArrowRight, Search, Shield, UserPlus, X } from 'lucide-react';
+import { api } from '@/lib/api';
+import { AdminEmptyState, AdminNotice, AdminPagination, AdminSkeleton } from '@/components/admin/AdminUI';
+import { SensitiveAccess } from '@/components/admin/SensitiveAccess';
+import { marketNames, marketRoles, roleDescriptions, type MarketCode } from '@/lib/adminMarkets';
+import { OwnerPasswordField } from '@/components/admin/OwnerConfirmationFields';
+import './StaffSecurity.css';
 
-type Person = {_id: string; name: string; email: string; role: string};
-const roles = [
-  ['CUSTOMER_SUPPORT', 'Customer support', 'Customer accounts, contact enquiries and support conversations.'],
-  ['CONTENT_MANAGER', 'Content manager', 'Reviews, customer media, comparisons, storefront announcements and reviewed editorial content.'],
-  ['ORDER_MANAGER', 'Order manager', 'Orders, fulfilment and business reports.'],
-  ['STORE_MANAGER', 'Store manager', 'Daily commerce, inventory, customer engagement and content.'],
-  ['ADMIN', 'Administrator', 'Store operations, settings and audit history. Team access remains owner-managed.'],
-  ['SUPER_ADMIN', 'Owner', 'Full store access, including staff accounts and permissions.'],
-  ['CUSTOMER', 'Customer — no staff access', 'Customer account only. No access to store management.'],
-];
-const pages = ['Overview', 'Products', 'Inventory', 'Orders', 'Returns & refunds', 'Customers', 'Promotions', 'Contact enquiries', 'Live chat', 'Newsletter', 'Reviews', 'Customer media', 'Before & After', 'Announcements', 'Editorial content', 'Reports', 'Shipping', 'Payment methods', 'Checkout settings', 'System settings', 'Staff & permissions', 'Audit logs'];
-const label = (role: string) => roles.find(row => row[0] === role)?.[1] || role;
-function RoleGuide({role}: {role: string}) {return <><p className="adm-role-description">{roles.find(row => row[0] === role)?.[2]}</p><div className="adm-role-capabilities">{pages.filter(page => canOpenAdminPage(role,page)).map(page => <span key={page}><Check size={13}/>{page === 'Overview' ? 'Dashboard' : page === 'Reports' ? 'Analytics' : page}</span>)}</div></>;}
-export default function StaffPanel({token}: {token: string}) {
-  const auth = useAuth(), trigger = useRef<HTMLElement | null>(null), form = useRef<HTMLFormElement>(null);
-  const [staff, setStaff] = useState<Person[]>([]), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
-  const [query, setQuery] = useState(''), [roleFilter, setRoleFilter] = useState(''), [guideRole, setGuideRole] = useState('CUSTOMER_SUPPORT'), [newRole, setNewRole] = useState('CUSTOMER_SUPPORT'), [open, setOpen] = useState(false), [errors, setErrors] = useState<Record<string,string>>({});
-  useEffect(() => {const controller = new AbortController();void api<{items: Person[]}>('/admin/staff', 'GET', undefined, {Authorization: 'Bearer ' + token}, controller.signal).then(result => setStaff(result.items)).catch(error => {if (!controller.signal.aborted) setError(error.message);}).finally(() => {if (!controller.signal.aborted) setLoading(false);});return () => controller.abort();}, [token]);
-  async function load() {const result = await api<{items: Person[]}>('/admin/staff');setStaff(result.items);}
-  const [roleChange,setRoleChange]=useState<{person:Person;role:string}>();
-  async function updateRole(person: Person, role: string, ownerPassword:FormDataEntryValue|null) {
-    if (busy || role === person.role) return;
-    setBusy(true);setError('');setMessage('');
-    try {await api('/admin/staff/' + person._id, 'PATCH', {role,ownerPassword});await load();setRoleChange(undefined);setMessage('Staff permissions updated. Existing sessions were signed out.');}
-    catch (error) {setError((error as Error).message);}finally {setBusy(false);}
-  }
-  async function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();if (busy) return;
-    const data = new FormData(event.currentTarget), name = String(data.get('name') || '').trim(), email = String(data.get('email') || '').trim(), password = String(data.get('password') || ''), invalid: Record<string,string> = {};
-    if (!name || name.length > 120) invalid.name = 'Enter the staff member’s name, up to 120 characters.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) invalid.email = 'Enter a valid email address.';
-    if (password.length < 16 || new TextEncoder().encode(password).length > 72) invalid.password = 'Use a unique password of at least 16 characters, up to 72 bytes.';
-    setErrors(invalid);const first = Object.keys(invalid)[0];if (first) {form.current?.querySelector<HTMLElement>('[name="' + first + '"]')?.focus();return;}
-    setBusy(true);setError('');setMessage('');
-    try {await api('/admin/staff', 'POST', {name,email,password,role:newRole,ownerPassword:data.get('ownerPassword')});await load();setOpen(false);setMessage('Staff account created. Share its credentials securely.');}
-    catch (error) {setError((error as Error).message);}finally {setBusy(false);}
-  }
-  const visible = staff.filter(person => (!roleFilter || person.role === roleFilter) && [person.name,person.email,label(person.role)].join(' ').toLowerCase().includes(query.toLowerCase()));
-  return <div className="adm-team-workspace"><div className="adm-module-header"><p>Give each person the access they need. Owner accounts control staff permissions.</p><button className="adm-button-primary" onClick={() => {trigger.current = document.activeElement as HTMLElement;setErrors({});setError('');setNewRole('CUSTOMER_SUPPORT');setOpen(true);}}><UserPlus size={16}/>Add staff member</button></div>{error && !open && <AdminNotice error>{error}</AdminNotice>}{message && <AdminNotice>{message}</AdminNotice>}
-    <div className="adm-team-layout"><section className="adm-record-surface"><div className="adm-record-toolbar"><label className="adm-record-search"><Search size={17}/><input aria-label="Search staff" placeholder="Search name, email or role…" value={query} onChange={event => setQuery(event.target.value)}/></label><select aria-label="Filter staff by role" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}><option value="">All roles</option>{roles.filter(row => row[0] !== 'CUSTOMER').map(([value,name]) => <option key={value} value={value}>{name}</option>)}</select><span className="adm-record-total">{staff.length} staff accounts</span></div>
-      {loading ? <AdminSkeleton label="Loading staff accounts"/> : !visible.length ? <AdminEmptyState title="No staff match your filters" description="Try another name or clear the role filter." action={<button className="adm-button" onClick={() => {setQuery('');setRoleFilter('');}}>Clear filters</button>}/> : <div className="adm-table-scroll" role="region" aria-label="Staff directory" tabIndex={0}><table className="adm-team-table"><thead><tr><th>Team member</th><th>Access</th><th>Manage role</th></tr></thead><tbody>{visible.map(person => <tr key={person._id}><td><div className="adm-person-cell"><span className="adm-person-avatar">{(person.name || person.email).split(/\s+/).slice(0,2).map(value => value[0]).join('').toUpperCase()}</span><div><strong>{person.name || 'Staff member'}{person._id === auth.user?._id && <span className="adm-your-account">You</span>}</strong><small>{person.email}</small></div></div></td><td><span className="adm-access-badge"><ShieldCheck size={14}/>{label(person.role)}</span></td><td>{person._id === auth.user?._id ? <span className="adm-owner-protected"><LockKeyhole size={14}/>Owner permissions protected</span> : <select aria-label={'Role for ' + person.email} value={person.role} onChange={event => setRoleChange({person,role:event.target.value})} disabled={busy}>{roles.map(([value,name]) => <option value={value} key={value}>{name}</option>)}</select>}</td></tr>)}</tbody></table></div>}
-    </section><aside className="adm-permissions-guide"><span className="adm-guide-icon"><Shield size={24}/></span><h2>Understand the access</h2><p>Select a role to see the pages it can manage.</p><label htmlFor="role-guide">Role guide</label><select id="role-guide" value={guideRole} onChange={event => setGuideRole(event.target.value)}>{roles.filter(row => row[0] !== 'CUSTOMER').map(([value,name]) => <option value={value} key={value}>{name}</option>)}</select><RoleGuide role={guideRole}/><p className="adm-guide-note"><LockKeyhole size={15}/>Role changes sign out existing sessions. Your own owner permissions cannot be changed here.</p></aside></div>
-    <Dialog.Root open={Boolean(roleChange)} onOpenChange={value=>{if(!value)setRoleChange(undefined)}}><Dialog.Portal><Dialog.Overlay className="adm-dialog-overlay"/><Dialog.Content className="adm-record-drawer">
-      <Dialog.Close className="adm-dialog-close" aria-label="Close permission change"><X size={20}/></Dialog.Close>
-      <Dialog.Title>Confirm staff permissions</Dialog.Title><Dialog.Description>{roleChange?.person.name} will be assigned {roleChange&&label(roleChange.role)}. Existing sessions will be signed out.</Dialog.Description>
-      {error&&<AdminNotice error>{error}</AdminNotice>}
-      <form onSubmit={event=>{event.preventDefault();if(roleChange)void updateRole(roleChange.person,roleChange.role,new FormData(event.currentTarget).get('ownerPassword'))}}>
-        <PasswordField label="Your current password" name="ownerPassword" autoComplete="current-password" required/>
-        <button className="adm-button-primary" disabled={busy}>Update staff access</button>
-      </form>
-    </Dialog.Content></Dialog.Portal></Dialog.Root>
-    <Dialog.Root open={open} onOpenChange={setOpen}><Dialog.Portal><Dialog.Overlay className="adm-dialog-overlay"/><Dialog.Content className="adm-record-drawer adm-staff-drawer" onCloseAutoFocus={event => {event.preventDefault();trigger.current?.focus({preventScroll:true});}}><Dialog.Close className="adm-dialog-close" aria-label="Close staff form"><X size={20}/></Dialog.Close><header><span className="adm-detail-kicker">Team access</span><Dialog.Title>Add staff member</Dialog.Title><Dialog.Description>Create an account with a clear role. No invitation email is sent automatically.</Dialog.Description></header>{error && <AdminNotice error>{error}</AdminNotice>}<form ref={form} noValidate onSubmit={create} className="adm-staff-form"><section className="adm-drawer-section"><h3>Staff details</h3>{[['name','Full name'],['email','Email address']].map(([key,label]) => <div className="adm-editor-field" key={key}><label htmlFor={'staff-' + key}>{label}</label><input id={'staff-' + key} name={key} type={key === 'email' ? 'email' : 'text'} autoComplete={key === 'email' ? 'off' : 'name'} maxLength={key === 'email' ? 254 : 120} disabled={busy} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? 'staff-' + key + '-error' : undefined}/>{errors[key] && <p className="adm-field-error" id={'staff-' + key + '-error'}>{errors[key]}</p>}</div>)}<PasswordField label="Temporary password" name="password" autoComplete="new-password" minLength={16} maxLength={72} disabled={busy} error={errors.password} help="Use at least 16 characters and share it securely with this staff member."/></section><section className="adm-drawer-section"><h3>Permissions</h3><label htmlFor="new-staff-role">Role</label><select id="new-staff-role" name="role" value={newRole} onChange={event => setNewRole(event.target.value)} disabled={busy}>{roles.filter(row => row[0] !== 'CUSTOMER').map(([value,name]) => <option value={value} key={value}>{name}</option>)}</select><RoleGuide role={newRole}/><PasswordField label="Your current password" name="ownerPassword" autoComplete="current-password" required/></section><div className="adm-drawer-actions"><button type="button" className="adm-button" onClick={() => setOpen(false)} disabled={busy}>Cancel</button><button className="adm-button-primary" disabled={busy}>{busy ? 'Creating account…' : 'Create staff account'}<ArrowUpRight size={15}/></button></div></form></Dialog.Content></Dialog.Portal></Dialog.Root>
+type Assignments = Partial<Record<MarketCode, string[]>>;
+type Person = { _id: string; name?: string; email: string; role: string; staffStatus?: string; globalAccess?: boolean; assignments: Assignments;lastSignedInAt?:string };
+type Mode = 'invite' | 'profile' | 'permissions' | 'security' | 'activity';
+const countries = Object.keys(marketNames) as MarketCode[];
+const labels: Record<string,string> = { invited:'Invitation pending', recovery:'Recovery pending', active:'Active', suspended:'Suspended' };
+const actionLabels: Record<string,string> = { sendInvite:'Send a new invitation', recover:'Reset staff sign-in', revoke:'Sign out all sessions', suspend:'Suspend account', activate:'Reactivate account' };
+const actions:Record<string,string>={
+  'orders.read':'View orders','orders.update':'Process orders','orders.pack':'Pick and pack orders','orders.dispatch':'Record courier handover','orders.address':'View delivery addresses after verifying identity',
+  'returns.manage':'Manage returns','stock.read':'View stock','stock.adjust':'Adjust stock','stock.receive':'Receive stock','warehouse.write':'Edit warehouse details','shipping.read':'View delivery settings',
+  'catalog.read':'View the product catalogue','catalog.write':'Draft local website listings','prices.write':'Change selling prices','customers.masked':'View masked customer records',
+  'support.read':'View customer enquiries','support.write':'Manage customer enquiries','finance.read':'View protected finance records','finance.collect':'Confirm eligible payments','refund.approve':'Approve eligible refunds',
+  'payments.read':'View payment setup status','promotions.read':'View discounts','promotions.write':'Draft discounts','market.status':'View store readiness',
+  'transaction.order':'View the payment linked to an order','transaction.returns':'View payments linked to return cases','returns.request':'Open a customer request from an order',
+};
+
+function Drawer({ title, description, close, restoreFocus, children }: { title:string; description:string; close:()=>void; restoreFocus:()=>void; children:ReactNode }) {
+  return <Dialog.Root open onOpenChange={open=>{if(!open)close()}}><Dialog.Portal>
+    <Dialog.Overlay className="adm-dialog-overlay"/>
+    <Dialog.Content className="adm-record-drawer adm-staff-drawer" onCloseAutoFocus={event=>{event.preventDefault();requestAnimationFrame(restoreFocus);}}>
+      <Dialog.Close className="adm-dialog-close" aria-label="Close"><X size={20}/></Dialog.Close>
+      <header><Dialog.Title>{title}</Dialog.Title><Dialog.Description>{description}</Dialog.Description></header>
+      {children}
+    </Dialog.Content>
+  </Dialog.Portal></Dialog.Root>;
+}
+function Permissions({ value, onChange, advanced }: {value:Assignments;onChange:(assignments:Assignments)=>void;advanced:boolean}) {
+  const [code,setCode]=useState<MarketCode>(()=>countries.find(market=>value[market]?.length)??'GB');
+  return <div className="staff-permissions">
+    <div className="staff-market-choice" role="group" aria-label="Choose market to edit">
+      {countries.map(market=><button type="button" className="adm-button" key={market} aria-pressed={code===market} onClick={()=>setCode(market)}>
+        {marketNames[market]} <span aria-label={(value[market]?.length??0)+' assigned roles'}>{value[market]?.length??0}</span>
+      </button>)}
+    </div>
+    <fieldset><legend>{marketNames[code]}</legend><div className="staff-permissions-grid">
+    {marketRoles.filter(role=>advanced||['products','orders','returns'].includes(role)).map(role=><label key={role} className="staff-role-option">
+      <input type="checkbox" checked={value[code]?.includes(role) ?? false} onChange={event=>{
+        const roles=value[code] || [];
+        onChange({...value,[code]:event.target.checked ? [...roles,role] : roles.filter(item=>item!==role)});
+      }}/><span><strong>{roleDescriptions[role][0]}</strong><small>{roleDescriptions[role][1]}</small></span>
+    </label>)}
+    </div></fieldset>
   </div>;
+}
+export default function StaffPanel({securityOnly=false,rolesOnly=false}:{securityOnly?:boolean;rolesOnly?:boolean}) {
+  const [people,setPeople] = useState<Person[]>();
+  const [revision,refresh] = useState(0);
+  const [query,setQuery] = useState('');
+  const [filter,setFilter] = useState('');
+  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[limit,setLimit]=useState(20);
+  const [grants,setGrants]=useState<Record<string,readonly string[]>>({});
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [mode,setMode] = useState<Mode>();
+  const [selected,setSelected] = useState<Person>();
+  const [assignments,setAssignments] = useState<Assignments>({});
+  const [action,setAction] = useState('revoke');
+  const [dirty,setDirty] = useState(false);
+  const [discard,setDiscard] = useState(false);
+  const trigger = useRef<HTMLElement | null>(null);
+  const discardChoice = useRef<HTMLButtonElement | null>(null);
+  const cancel = useRef<HTMLButtonElement | null>(null);
+  useEffect(()=>{
+    if(discard)discardChoice.current?.focus();
+  },[discard]);
+  useEffect(()=>{
+    const controller = new AbortController();
+    const timer=window.setTimeout(()=>{
+      const search=new URLSearchParams({q:query,status:filter,page:String(page)});
+      void api<{items:Person[];total:number;limit:number;roleGrants:Record<string,readonly string[]>}>('/admin/staff?'+search,'GET',undefined,{},controller.signal)
+        .then(data=>{if(!controller.signal.aborted){setPeople(data.items);setTotal(data.total);setLimit(data.limit);setGrants(data.roleGrants);}})
+        .catch(error=>{if(!controller.signal.aborted)setError(error.message)});
+    },150);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[revision,query,filter,page]);
+  function edit(source:HTMLElement, next:Mode, person?:Person) {
+    trigger.current = source;
+    setDirty(false);
+    setDiscard(false);
+    setError(''); setNotice(''); setSelected(person); setMode(next); setAssignments(person?.assignments || {});
+    setAction(person?.staffStatus === 'invited' || person?.staffStatus === 'recovery' ? 'sendInvite' : 'revoke');
+  }
+  function restoreFocus() {
+    if(trigger.current?.isConnected) trigger.current.focus({preventScroll:true});
+  }
+  function dismiss() {
+    setMode(undefined);
+    setError('');
+    setDiscard(false);
+  }
+  function keepEditing() {
+    setDiscard(false);
+    requestAnimationFrame(()=>cancel.current?.focus());
+  }
+  function close() {
+    if(busy)return;
+    if(discard) keepEditing();
+    else if(dirty) setDiscard(true);
+    else dismiss();
+  }
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if(busy)return;
+    setError('');setNotice('');
+    const input = new FormData(event.currentTarget), ownerPassword = input.get('ownerPassword');
+    if(mode==='invite' && !countries.some(code=>assignments[code]?.length)) {setError('Assign at least one market role.');return;}
+    setBusy(true);
+    try {
+      if(mode==='invite') await api('/admin/staff','POST',{name:input.get('name'),email:input.get('email'),assignments,ownerPassword});
+      else if(mode==='permissions') await api('/admin/markets/staff/'+selected?._id,'PATCH',{assignments,ownerPassword});
+      else await api('/admin/staff/'+selected?._id+'/security','POST',{action,email:input.get('replacementEmail') || undefined,ownerPassword});
+      setNotice(mode==='invite'?'Staff invitation sent.':mode==='permissions'?'Permissions updated. Previous sessions were revoked.':'Staff security action saved.');
+      setDirty(false);setMode(undefined);refresh(value=>value+1);
+    } catch(error) {setError((error as Error).message);refresh(value=>value+1);}
+    finally {setBusy(false);}
+  }
+  const selectableTabs: [Mode,string][]=[['profile','Profile'],['permissions','Roles & Country Access'],['security','Security'],['activity','Activity']];
+  const savedName=selected?.name||selected?.email||'Staff details';
+  return <div className="adm-team-workspace market-workspace">
+    <div className="adm-module-header"><p>{securityOnly?'Review staff access state, revoke sessions and manage account recovery.':rolesOnly?'Choose what each team member can do in the UK and Bangladesh.':'Invite individual staff and control their access by market.'}</p>{!securityOnly&&!rolesOnly&&<button className="adm-button-primary" onClick={event=>edit(event.currentTarget,'invite')}><UserPlus size={16}/>Invite staff</button>}</div>
+    {error && !mode && <AdminNotice error>{error}</AdminNotice>}{notice && <AdminNotice>{notice}</AdminNotice>}
+    <section className="adm-record-surface">
+        <div className="adm-record-toolbar"><label className="adm-record-search"><Search size={16}/><input aria-label="Search staff" placeholder="Name or email" value={query} onChange={event=>{setQuery(event.target.value);setPage(1);}}/></label>
+        <select aria-label="Staff account status" value={filter} onChange={event=>{setFilter(event.target.value);setPage(1);}}><option value="">All states</option>{Object.entries(labels).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select>
+      </div>
+      {!people&&!error ? <AdminSkeleton label="Loading staff accounts"/> : !people?.length ? <AdminEmptyState title="No staff match this view" description="Adjust the filters or invite a team member."/> :
+        <ul className="staff-directory">{people.map(person=><li key={person._id}>
+          <div className="staff-identity"><span className="adm-person-avatar" aria-hidden="true">{(person.name || person.email).slice(0,2).toUpperCase()}</span><div><strong>{person.name || person.email}</strong><small>{person.email}</small></div></div>
+          <div className="staff-assigned">{person.role==='SUPER_ADMIN' ? <span>Global owner</span> : person.globalAccess ? <span>Delegated global administrator</span> :
+            countries.filter(code=>person.assignments[code]?.length).map(code=><span key={code}>{marketNames[code]} <small>{person.assignments[code]?.map(role=>roleDescriptions[role]?.[0] || role).join(', ')}</small></span>)}
+            {person.role!=='SUPER_ADMIN' && !person.globalAccess && !countries.some(code=>person.assignments[code]?.length) && <span>Awaiting market assignment</span>}</div>
+          <div><span className="adm-access-badge"><Shield size={14}/>{labels[person.staffStatus || 'active']}</span><small className="final-staff-date">{person.lastSignedInAt?'Last sign-in '+new Date(person.lastSignedInAt).toLocaleDateString('en-GB'):'No recorded sign-in'}</small></div>
+          <div className="staff-actions"><button className="adm-button" onClick={event=>edit(event.currentTarget,rolesOnly&&person.role!=='SUPER_ADMIN'&&!person.globalAccess?'permissions':securityOnly&&person.role!=='SUPER_ADMIN'?'security':'profile',person)}>View staff<span className="sr-only"> {person.name||person.email}</span><ArrowRight size={14}/></button></div>
+        </li>)}</ul>}
+    </section>
+    <AdminPagination page={page} total={total} limit={limit} onPage={setPage}/>
+    {mode && <Drawer title={mode==='invite'?'Invite staff':savedName} description={mode==='invite'?'Staff choose a password from a one-time email link. Sign-in also requires an email code.':selected?.email||''} close={close} restoreFocus={restoreFocus}>
+      {error && <AdminNotice error>{error}</AdminNotice>}
+      {selected&&<div className="adm-tabs final-record-tabs" role="group" aria-label="Staff details">
+        {selectableTabs.filter(([tab])=>(tab!=='permissions'||selected.role!=='SUPER_ADMIN'&&!selected.globalAccess)&&(tab!=='security'||selected.role!=='SUPER_ADMIN'))
+          .map(([tab,label])=><button key={tab} type="button" aria-pressed={mode===tab} disabled={busy||dirty&&mode!==tab} onClick={()=>{setMode(tab);setError('');}}>{label}</button>)}
+      </div>}
+      {mode==='profile'&&selected&&<dl className="country-stock-stats">
+        <div><dt>Status</dt><dd>{labels[selected.staffStatus||'active']}</dd></div>
+        <div><dt>Access</dt><dd>{selected.role==='SUPER_ADMIN'?'Owner · both countries':selected.globalAccess?'Delegated administrator':'Assigned country roles'}</dd></div>
+        <div><dt>Last sign-in</dt><dd>{selected.lastSignedInAt?new Date(selected.lastSignedInAt).toLocaleString('en-GB'):'No recorded sign-in'}</dd></div>
+        <div><dt>Sign-in protection</dt><dd>Verified staff sign-in required</dd></div>
+      </dl>}
+      {mode==='activity'&&selected&&<StaffAudit staff={selected._id}/>}
+      {['invite','permissions','security'].includes(mode)&&<form key={mode} onSubmit={submit} autoComplete="off" onChange={event=>{if((event.target as HTMLInputElement).name!=='ownerPassword')setDirty(true);}} className="adm-staff-form">
+        {mode==='invite' && <div className="staff-invite-identities"><label>Full name<input name="name" autoComplete="name" maxLength={120} required/></label><label>Staff email<input type="email" name="email" autoComplete="off" maxLength={254} required/></label></div>}
+        {mode!=='security' ? <><h3>Market roles</h3><p>Choose roles independently for each country. Saving changes signs the staff member out of their previous sessions.</p><Permissions value={assignments} onChange={setAssignments} advanced={rolesOnly}/>
+          <section className="staff-preview"><h3>Effective access</h3>{countries.map(code=>{
+            const allowed=new Set((assignments[code]??[]).flatMap(role=>grants[role]??[]));
+            return <div key={code}><strong>{marketNames[code]}</strong>
+              {allowed.size?<><ul>{Array.from(allowed).map(actionName=><li key={actionName}>{actions[actionName]??'View approved country setup'}</li>)}</ul>
+                <small>{allowed.has('refund.approve')?'Provider credentials and team permissions remain owner-only.':'Refund approval, provider credentials and team permissions remain restricted.'}</small></>:<small>No access</small>}</div>;
+          })}</section></> : <>
+          <label>Security action<select value={action} onChange={event=>setAction(event.target.value)}>
+            {Object.entries(actionLabels).filter(([value])=>value==='activate' ? selected?.staffStatus==='suspended' : value==='sendInvite' ? ['invited','recovery'].includes(selected?.staffStatus || '') : value==='suspend' ? selected?.staffStatus!=='suspended' : true).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select></label>
+          {action==='recover' && <label>Verified replacement email (optional)<input type="email" name="replacementEmail" maxLength={254}/><small>Verify the staff member’s identity separately before changing where their codes are sent.</small></label>}
+          {action==='suspend' && <p>The account will be signed out immediately. An owner can restore access.</p>}
+        </>}
+        <OwnerPasswordField label="Your current password" disabled={busy}/>
+        {discard ? <section className="staff-discard" aria-label="Discard staff changes?">
+          <h3>Discard staff changes?</h3><p>The edits in this drawer will be lost.</p>
+          <div className="adm-drawer-actions"><button type="button" className="adm-button" ref={discardChoice} onClick={keepEditing}>Keep editing</button><button type="button" className="adm-button-danger" onClick={dismiss}>Discard changes</button></div>
+        </section> : <div className="adm-drawer-actions"><button type="button" className="adm-button" ref={cancel} disabled={busy} onClick={close}>Cancel</button><button className="adm-button-primary" disabled={busy}>{busy?'Saving…':mode==='invite'?'Send invitation':mode==='permissions'?'Save permissions':'Apply security action'}</button></div>}
+      </form>}
+    </Drawer>}
+  </div>;
+}
+
+type Log = { _id:string; actor?:string; action:string; marketCode?:MarketCode; recordId?:string; createdAt:string };
+export function StaffAudit({ staff }: { staff?:string }) {
+  return <SensitiveAccess title="Verify to view activity"><AuditRecords staff={staff}/></SensitiveAccess>;
+}
+function AuditRecords({ staff }: { staff?:string }) {
+  const [people,setPeople] = useState<Person[]>([]);
+  const [items,setItems] = useState<Log[]>();
+  const [search,setSearch] = useState({staff:staff || '',market:'',action:'',from:'',to:''});
+  const [page,setPage] = useState(1);
+  const [more,setMore] = useState(false);
+  const [error,setError] = useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    void api<{items:Person[]}>('/admin/staff','GET',undefined,{},controller.signal).then(result=>setPeople(result.items)).catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const params=new URLSearchParams({...search,page:String(page)});
+    void api<{items:Log[];hasMore:boolean}>('/admin/staff/activity?'+params,'GET',undefined,{},controller.signal).then(result=>{
+      if(!controller.signal.aborted){setItems(result.items);setMore(result.hasMore);setError('');}
+    }).catch(error=>{if(!controller.signal.aborted){setItems([]);setError(error.message);}});
+    return ()=>controller.abort();
+  },[search,page]);
+  return <section className="market-card staff-audit"><h2>Activity log</h2>
+    <form className="market-form" onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);setPage(1);setSearch({staff:String(form.get('staff')||staff||''),market:String(form.get('market')||''),action:String(form.get('action')||'').trim(),from:String(form.get('from')||''),to:String(form.get('to')||'')});}}>
+      <fieldset>{!staff && <label>Staff member<select name="staff"><option value="">All staff</option>{people.map(person=><option key={person._id} value={person._id}>{person.name || person.email}</option>)}</select></label>}
+      <label>Market<select name="market"><option value="">All markets and global</option>{countries.map(code=><option value={code} key={code}>{marketNames[code]}</option>)}</select></label><label>Action<input name="action" placeholder="e.g. staff_invited" maxLength={80}/></label>
+      <label>From<input type="date" name="from"/></label><label>To<input type="date" name="to"/></label><div className="market-form-actions"><button className="adm-button">Apply filters</button></div></fieldset>
+    </form>
+    {error && <AdminNotice error>{error}</AdminNotice>}
+    {!items ? <AdminSkeleton label="Loading audit events"/> : !items.length ? <p>No events match the selected filters.</p> :
+      <ul className="staff-audit-feed">{items.map(item=><li key={item._id}><div><strong>{item.action.replaceAll('_',' ')}</strong><small>{item.marketCode ? marketNames[item.marketCode] : 'Global'} · {people.find(person=>person._id===item.actor)?.name || item.actor || 'System'}</small></div><div><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('en-GB')}</time>{item.recordId && <small>{item.recordId}</small>}</div></li>)}</ul>}
+    {(page>1 || more) && <div className="staff-actions"><button disabled={page<=1} className="adm-button" onClick={()=>setPage(value=>value-1)}>Previous</button><button disabled={!more} className="adm-button" onClick={()=>setPage(value=>value+1)}>Next</button></div>}
+  </section>;
 }

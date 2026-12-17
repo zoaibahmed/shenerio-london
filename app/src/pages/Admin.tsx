@@ -1,18 +1,12 @@
 import AdminProductCatalog from "@/components/admin/AdminProductCatalog";
-import AdminProductEditor from "./AdminProductEditor";
-import {useAdminConfirm} from "@/components/admin/useAdminConfirm";
-import AdminStoreOperations from "./AdminStoreOperations";
-import AdminReturns from "./AdminReturns";
-import AdminOperationsWorkload from "./AdminOperationsWorkload";
-import AdminOrders from "./AdminOrders";
 import {Link} from "react-router";
-import * as Popover from "@radix-ui/react-popover";
 import { useAuth } from "@/context/AuthContext";
 import { canOpenAdminPage } from "@/lib/adminAccess";
 import { api as sharedApi } from "@/lib/api";
 import { AdminNotice } from "@/components/admin/AdminUI";
+import './AdminFinalReview.css';
 import {
-  Bell,
+  Globe2,
   CreditCard,
   Menu,
   Search,
@@ -36,15 +30,31 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
-import AdminDashboard from "./AdminDashboard";
-import StaffPanel from "./StaffPanel";
+import AdminMarkets from "./AdminMarkets";
+import AdminSettings, { SettingsForm, SettingsIntegrations, type SettingsPanel } from './AdminSettings';
+import { settingsDestinations } from '@/lib/settingsNavigation';
+import { marketNames, type MarketAccess, type MarketCode, type MarketRecordFocus, type MarketSelection } from "@/lib/adminMarkets";
+import { SensitiveAccess } from "@/components/admin/SensitiveAccess";
 import "./Admin.css";
 import "./AdminRefinements.css";
 import "./AdminOverview.css";
 import "./AdminWorkspace.css";
-import ManagementPanel from "./ManagementPanel";
-import { useState, useEffect, lazy } from "react";
+import "./AdminSoftWorkspace.css";
+import "./AdminPremium.css";
+import { useState, useEffect, lazy, Suspense } from "react";
 const EditorialAdmin = lazy(() => import("./EditorialAdmin"));
+const AdminReturns = lazy(() => import("./AdminReturns"));
+const AdminBankTransfer = lazy(() => import("./AdminBankTransfer"));
+const AdminProductEditor = lazy(() => import("./AdminProductEditor"));
+const AdminLaunchReadiness = lazy(() => import("./AdminLaunchReadiness"));
+const AdminMarketAnalytics = lazy(() => import("./AdminMarketAnalytics"));
+const AdminCommerceDashboard = lazy(() => import("./AdminCommerceDashboard"));
+const AdminTransactions = lazy(() => import("./AdminTransactions"));
+const ManagementPanel = lazy(() => import("./ManagementPanel"));
+const MarketRecords = lazy(() => import("./MarketRecords"));
+const MarketOrderWorkspace = lazy(() => import("./MarketOrderWorkspace"));
+const StaffPanel = lazy(() => import("./StaffPanel"));
+const StaffAudit = lazy(() => import("./StaffPanel").then(module=>({default:module.StaffAudit})));
 type Product = {
   _id: string;
   name: string;
@@ -76,125 +86,221 @@ const navigationIcons: Record<string, typeof Package> = {
   "Editorial content": FileText,
   Shipping: Truck,
   "Payment methods": CreditCard,
+  Payments: CreditCard,
+  "Market pricing": Tag,
+  Warehouses: Boxes,
+  "Courier management": Truck,
+  "Shipments & tracking": Truck,
   "Checkout settings": ShoppingBag,
   "System settings": Settings,
   "Staff & permissions": Shield,
   "Audit logs": FileText,
 };
 const navigationGroups = [
-  { title: 'Overview', pages: ['Overview', 'Reports'] },
-  { title: 'Commerce', pages: ['Orders', 'Products', 'Inventory', 'Returns & refunds', 'Customers', 'Promotions'] },
-  { title: 'Customer care', pages: ['Contact enquiries', 'Live chat', 'Newsletter'] },
-  { title: 'Content', pages: ['Reviews', 'Customer media', 'Before & After', 'Announcements', 'Editorial content'] },
-  { title: 'Store operations', pages: ['Shipping', 'Payment methods', 'Checkout settings', 'System settings', 'Staff & permissions', 'Audit logs'] },
+  { title: 'Home', pages: ['Overview', 'Reports', 'Launch readiness'] },
+  { title: 'Orders & delivery', pages: ['Orders', 'Shipments & tracking', 'Returns & refunds', 'Payments'] },
+  { title: 'Products & stock', pages: ['Products', 'Inventory', 'Market pricing'] },
+  { title: 'Customers', pages: ['Contact enquiries', 'Customers', 'Live chat'] },
+  { title: 'Website', pages: ['Promotions', 'Newsletter', 'Announcements', 'Editorial content', 'Customer media', 'Reviews', 'Before & After'] },
+  { title: 'Settings', pages: ['Settings Overview',...settingsDestinations] },
 ]
-const pageTitle = (page: string) => page === 'Overview' ? 'Dashboard' : page === 'Reports' ? 'Analytics' : page
+const primaryPages=['Overview','Products','Orders','Payments','Returns & refunds','Payment methods','Editorial content','Settings Overview','Staff & permissions'];
+const businessLabels:Record<string,string> = {Overview:'Dashboard','Launch readiness':'Store Readiness','Market pricing':'Selling Prices','Market configuration':'Country Settings','Courier management':'Couriers','Shipments & tracking':'Deliveries','Contact enquiries':'Customer Inbox',Customers:'Customer Records',Payments:'Payment Transactions','Returns & refunds':'Returns & Refunds','Payment methods':'Payment Setup','Taxes & currency':'Tax Setup',Shipping:'Delivery Setup','Business information':'Business Details','Staff & permissions':'Team & Access',Policies:'Store Policies','Editorial content':'Website Content','Settings Overview':'Store Settings','Customer media':'Photos & Media',Promotions:'Discounts',Notifications:'Order Emails','Audit logs':'Activity History'};
+const pageTitle = (page:string) => businessLabels[page] ?? page;
+const sharedRecords:Record<string,string> = {
+  'Live chat':'conversations',Newsletter:'subscribers',Reviews:'reviews','Customer media':'media','Before & After':'comparisons',Announcements:'announcements',
+};
+const settingsPages:Record<string,SettingsPanel> = {
+  'Business information':'company', 'Support contact':'support', 'Checkout settings':'checkout',
+  'Notifications':'sender', 'Notification preferences':'notifications', 'Policies':'returns', Terms:'terms', Privacy:'privacy', 'Shipping policy':'shipping',
+};
+const marketPagePermissions:Record<string,string[]> = {
+  Reports:['finance.read'],Orders:['orders.read'],'Shipments & tracking':['orders.read'],
+  Products:['catalog.read'],'Market pricing':['prices.write'],Inventory:['stock.read'],Warehouses:['shipping.read'],
+  Shipping:['shipping.read'],'Courier management':['shipping.read'],'Market configuration':['shipping.read'],'Taxes & currency':['finance.read'],
+  'Payment methods':['payments.read'],Payments:['finance.read','transaction.returns'],'Returns & refunds':['returns.manage','refund.approve'],
+  'Cash on delivery':['payments.read'],
+  'Contact enquiries':['support.read'],Customers:['customers.masked'],Promotions:['promotions.read'],
+};
 
 function NavigationIcon({ label }: { label: string }) {
   const Icon = navigationIcons[label] || Settings;
   return <Icon size={16} strokeWidth={1.7} />;
 }
 export default function Admin() {
-  const {confirm:askConfirm,dialog}=useAdminConfirm();
   const auth = useAuth(),
     user = auth.user,
     token = sessionStorage.getItem("shenerio-session") || "";
   const staffName = user?.name || user?.email || "", staffRole = user?.role || "";
+  const eligibleForMarkets = !!staffRole && staffRole !== 'CUSTOMER';
+  const [marketAccess, setMarketAccess] = useState<MarketAccess | null>(null);
+  const [marketError, setMarketError] = useState('');
+  const [selection, setSelection] = useState<MarketSelection>(() => {
+    const saved = sessionStorage.getItem('shenerio-admin-market:' + user?._id);
+    return saved === 'GB' || saved === 'BD' ? saved : 'all';
+  });
+  const canOpenGlobal = marketAccess?.globalAccess === true;
+  const marketStaff = !canOpenGlobal;
+  const allowedMarkets = marketAccess?.markets ?? [];
+  const selectedMarket = selection !== 'global' && selection !== 'all' && allowedMarkets.includes(selection)
+    ? selection
+    : marketAccess?.owner ? 'all' : allowedMarkets[0] ?? 'all';
+  const scopedRoles = selectedMarket === 'all' ? [] : marketAccess?.access[selectedMarket] ?? [];
+  const rights = selectedMarket === 'all' ? [] : marketAccess?.capabilities[selectedMarket] ?? [];
+  const can = (capability:string) => marketAccess?.owner || rights.includes(capability);
+  const canDiagnose=(code:MarketCode)=>marketAccess?.owner||marketAccess?.capabilities[code]?.includes('market.status');
+  const diagnosticsMarket=selectedMarket!=='all'&&canDiagnose(selectedMarket)?selectedMarket:allowedMarkets.find(canDiagnose);
+  const isSettings=(name:string)=>name==='Settings Overview'||settingsDestinations.includes(name);
+  function visiblePage(label: string) {
+    if (label === 'Overview') return true;
+    if (label === 'Launch readiness') return allowedMarkets.length>0;
+    if (label === 'Payments' && recordFocus?.orderId && can('transaction.order')) return true;
+    if (label === 'Diagnostics') return Boolean(diagnosticsMarket);
+    if (label === 'Cash on delivery') return Boolean(marketAccess?.owner||marketAccess?.capabilities.BD?.includes('payments.read'));
+    const local=marketPagePermissions[label];
+    if(local)return selectedMarket==='all' ? Boolean(marketAccess?.owner&&allowedMarkets.length) : local.some(can);
+    if(!canOpenGlobal)return false;
+    if(isSettings(label)||label==='Older stock records')return marketAccess?.owner===true;
+    return canOpenAdminPage(staffRole, ['Add product','Edit product'].includes(label)?'Products':label);
+  }
   const [navigationSearch, setNavigationSearch] = useState(""),
-    [priorities,setPriorities] = useState<Record<string,number> | null>(null),
-    [prioritiesOpen,setPrioritiesOpen] = useState(false),
+    [workspaceQueue,setWorkspaceQueue]=useState<string>(),
+    [recordFocus,setRecordFocus]=useState<MarketRecordFocus>(),
+    [recordTrail,setRecordTrail]=useState<{market:MarketSelection;page:string;queue?:string;record?:MarketRecordFocus}[]>([]),
+    [recordVisit,visitRecord]=useState(0),
     [collapsed, setCollapsed] = useState(false),
     [navOpen, setNavOpen] = useState(false),
     [products, setProducts] = useState<Product[]>([]),
-    [inventoryLocations,setInventoryLocations] = useState<{id:string;name:string}[] | null>(null),
     [productPage, setProductPage] = useState(1),
     [productTotal, setProductTotal] = useState(0),
-    [lowStockThreshold,setLowStockThreshold] = useState(5),
     [productLoading,setProductLoading]=useState(true),
     [productQuery, setProductQuery] = useState(""),
     [sort, setSort] = useState("name"),
     [productStatus, setProductStatus] = useState(""),
-    [stockFilter, setStockFilter] = useState(""),
-    [productRefresh, setProductRefresh] = useState(0),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [page, setCurrentPage] = useState(() => {
       const saved =
         sessionStorage.getItem("shenerio-admin-page:" + user?._id) ||
         "Overview";
-      return canOpenAdminPage(user?.role || "", saved) ? saved : "Overview";
+      return navigationGroups.some(group=>group.pages.includes(saved))||canOpenAdminPage(user?.role || "", saved) ? saved : "Overview";
     }),
-    [busy, setBusy] = useState(false),
     [editing, setEditing] = useState<Product | null>(null);
   function setPage(next:string){
-    if(!canOpenAdminPage(user?.role||'', ['Add product','Edit product'].includes(next)?'Products':next))return;
+    if(!visiblePage(['Add product','Edit product'].includes(next)?'Products':next))return;
+    if(next==='Cash on delivery'&&selectedMarket!=='BD'){
+      openConfiguration('BD',next);
+      return;
+    }
+    setWorkspaceQueue(undefined);
+    setRecordFocus(undefined);setRecordTrail([]);
     setCurrentPage(next);setNavOpen(false);
     sessionStorage.setItem('shenerio-admin-page:'+user?._id,next);
     requestAnimationFrame(()=>{const heading=document.querySelector<HTMLElement>('.admin-shell main h1');heading?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
   }
+  function selectMarket(next: MarketSelection) {
+    setWorkspaceQueue(undefined);
+    setRecordFocus(undefined);setRecordTrail([]);
+    setSelection(next);
+    setCurrentPage('Overview'); setNavOpen(false); setError(''); setMessage('');
+    sessionStorage.setItem('shenerio-admin-market:' + user?._id, next);
+  }
+  function canOpenConfiguration(code:MarketCode,target:string) {
+    if(marketAccess?.owner)return true;
+    if(target==='Launch readiness')return Boolean(marketAccess?.markets.includes(code));
+    return Boolean(marketPagePermissions[target]?.some(right=>marketAccess?.capabilities[code]?.includes(right)));
+  }
+  function openConfiguration(code:MarketCode,target:string,filter?:string,record?:MarketRecordFocus) {
+    if(!canOpenConfiguration(code,target)&&!(target==='Payments'&&record?.orderId&&marketAccess?.capabilities[code]?.includes('transaction.order')))return;
+    selectMarket(code);
+    if(record){
+      setRecordTrail([...recordTrail,{market:selection,page,queue:workspaceQueue,record:recordFocus}].slice(-12));
+      setRecordFocus(record);
+    }
+    visitRecord(n=>n+1);
+    setWorkspaceQueue(filter);
+    setCurrentPage(target);
+    sessionStorage.setItem('shenerio-admin-page:'+user?._id,target);
+    requestAnimationFrame(()=>{
+      document.querySelector<HTMLElement>('.admin-shell main h1')?.focus({preventScroll:true});
+      window.scrollTo({top:0,behavior:'instant'});
+    });
+  }
+  function openSettings(next:string,code?:MarketCode) {
+    if(code)openConfiguration(code,next);
+    else setPage(next);
+  }
+  const currentPage = visiblePage(page) ? page : 'Overview';
+  const settingsSubpage=isSettings(currentPage)&&!primaryPages.includes(currentPage);
+  const canViewTransactionList=Boolean(can('finance.read')||can('transaction.returns'));
+  const primaryNavigation=primaryPages.filter(label=>visiblePage(label)&&
+    (label!=='Payments'||canViewTransactionList)&&
+    (label!=='Orders'||!can('transaction.returns')||can('orders.update')||can('finance.read'))&&
+    (label+' '+pageTitle(label)).toLowerCase().includes(navigationSearch.trim().toLowerCase()));
+  const additionalTools=navigationGroups.flatMap(group=>group.pages).filter(label=>
+    !primaryPages.includes(label)&&!isSettings(label)&&visiblePage(label));
+  const selectableTransactions=allowedMarkets.filter(code=>canOpenConfiguration(code,'Payments'));
+  const choosingCountry=selectedMarket==='all'&&currentPage!=='Products'&&Object.hasOwn(marketPagePermissions,currentPage);
+  const scoped=currentPage==='Overview'||currentPage==='Launch readiness'||Boolean(marketPagePermissions[currentPage]&&selectedMarket!=='all');
+  function backToRecord() {
+    const last=recordTrail.at(-1);
+    if(!last)return;
+    setSelection(last.market);setCurrentPage(last.page);setWorkspaceQueue(last.queue);setRecordFocus(last.record);
+    setRecordTrail(recordTrail.slice(0,-1));visitRecord(n=>n+1);setError('');setMessage('');
+    sessionStorage.setItem('shenerio-admin-market:'+user?._id,last.market);
+    sessionStorage.setItem('shenerio-admin-page:'+user?._id,last.page);
+    requestAnimationFrame(()=>document.querySelector<HTMLElement>('.admin-shell main h1')?.focus());
+  }
   useEffect(() => {
+    if (!eligibleForMarkets) return;
     const controller = new AbortController();
-    void sharedApi<Record<string,number>>('/admin/overview', 'GET', undefined, {}, controller.signal).then(setPriorities).catch(error => {if (!controller.signal.aborted) setError(error.message);});
+    void sharedApi<MarketAccess>('/admin/markets','GET',undefined,{},controller.signal)
+      .then(result => { if (!controller.signal.aborted) { setMarketAccess(result); setMarketError(''); } })
+      .catch(error => { if (!controller.signal.aborted) setMarketError(error.message); });
     return () => controller.abort();
-  }, [token]);
+  }, [eligibleForMarkets, token]);
   useEffect(()=>{
-    if(!["Products","Inventory"].includes(page))return;
+    if(scoped||!["Products","Inventory","Older stock records"].includes(page))return;
     const controller=new AbortController(),timer=setTimeout(()=>{
       setProductLoading(true);
-      void sharedApi<{items:Product[];total:number;lowStockThreshold?:number;locations?:{id:string;name:string}[]}>("/admin/products?"+new URLSearchParams({page:String(productPage),q:productQuery,sort,status:productStatus,stock:stockFilter,view:page === "Inventory" ? "inventory" : ""}),"GET",undefined,{},controller.signal).then(value=>{setProducts(value.items);setInventoryLocations(value.locations ?? null);setProductTotal(value.total);setLowStockThreshold(value.lowStockThreshold??5);setError('');}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setProductLoading(false);});
+      void sharedApi<{items:Product[];total:number}>("/admin/products?"+new URLSearchParams({page:String(productPage),q:productQuery,sort,status:productStatus,view:page === "Products" ? "" : "inventory"}),"GET",undefined,{},controller.signal).then(value=>{setProducts(value.items);setProductTotal(value.total);setError('');}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setProductLoading(false);});
     },180);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[page,productPage,productQuery,sort,productStatus,stockFilter,productRefresh]);
-  async function removeProduct(product: Product) {
-    if (busy || !await askConfirm({title: 'Delete ' + product.name + '?', description: 'Remove this product from the catalogue and storefront. Past order records are retained. Reserved stock must be resolved first.', confirmLabel: 'Delete product', destructive: true})) return;
-    setBusy(true); setError(''); setMessage('');
-    try {await sharedApi('/admin/products/' + product._id, 'DELETE'); setProductPage(1); setProductLoading(true); setProductRefresh(value => value + 1); setMessage('Product deleted. Past order records have been preserved.');}
-    catch (error) {setError((error as Error).message);}
-    finally {setBusy(false);}
-  }
-  const priorityItems = [
-    ['pendingOrders','Pending orders','Orders'],
-    ['enquiries','Open enquiries','Contact enquiries'],
-    ['pendingContent','Content awaiting review','Customer media'],
-  ].filter(([, ,destination]) => canOpenAdminPage(staffRole,destination));
-  const noticeTotal = priorityItems.reduce((count,[key]) => count + (priorities?.[key] || 0),0);
+  },[scoped,page,productPage,productQuery,sort,productStatus]);
+  useEffect(() => {
+    if (!token || !eligibleForMarkets) return;
+    const controller = new AbortController();
+    const validate = () => { if (!document.hidden) void sharedApi('/users/me','GET',undefined,{},controller.signal).catch(()=>{}); };
+    const timer = window.setInterval(validate, 30000);
+    window.addEventListener('focus',validate);
+    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus',validate); };
+  }, [eligibleForMarkets,token]);
+  const title = pageTitle(currentPage);
   return (
     <div
       className="admin-shell"
+      data-market-access={eligibleForMarkets}
       data-collapsed={collapsed}
       data-page={page}
       data-navigation-open={navOpen}
     >
-      {dialog}
+
       <header className="adm-topbar">
         <div>
           <strong className="adm-brand">SHENERIO</strong>
           <p>London <span aria-hidden="true">/</span> Administration</p>
         </div>
         <Link className="adm-storefront-link" aria-label="View storefront (opens in a new tab)" to="/" target="_blank" rel="noopener noreferrer"><span>View storefront</span><ArrowUpRight size={16}/></Link>
+        {eligibleForMarkets && allowedMarkets.length > 0 && <label className="adm-market-selector"><Globe2 size={17} aria-hidden="true"/><select aria-label="Admin market" disabled={marketStaff && allowedMarkets.length === 1} value={selectedMarket} onChange={event => selectMarket(event.target.value as MarketSelection)}>
+          {marketAccess?.owner && <option value="all">All Markets</option>}
+          {(marketAccess?.markets ?? []).map(code => <option key={code} value={code}>{marketNames[code]}</option>)}
+        </select></label>}
         {token && (
           <div className="adm-staff-profile">
-            <Popover.Root open={prioritiesOpen} onOpenChange={setPrioritiesOpen}>
-              <Popover.Trigger asChild>
-                <button aria-label={`View operational priorities, ${noticeTotal} items`} title="Operational priorities">
-                  <Bell size={17} />{noticeTotal > 0 && <span aria-hidden="true">{noticeTotal}</span>}
-                </button>
-              </Popover.Trigger>
-              <Popover.Portal>
-                <Popover.Content align="end" sideOffset={10} className="adm-priority-popover" aria-label="Operational priorities">
-                  <h2>Operational priorities</h2>
-                  {priorities && priorityItems.length ? priorityItems.map(([key, label, destination]) => (
-                    <button key={key} type="button" onClick={() => {setPrioritiesOpen(false);setPage(destination);}}>
-                      <span>{label}</span><strong>{priorities[key] || 0}</strong><ArrowUpRight size={14} aria-hidden="true" />
-                    </button>
-                  )) : <p>Current priorities are unavailable.</p>}
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
             <span className="adm-profile-avatar" aria-hidden="true">{(/local development|review only/i.test(staffName) ? 'Store owner' : staffName).split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase()}</span>
             <div className="adm-profile-identity" title={staffName}>
               <strong>{/local development|review only/i.test(staffName) ? 'Store owner' : staffName}</strong>
-              <small>{staffRole === 'SUPER_ADMIN' ? 'Owner' : staffRole.toLowerCase().replaceAll("_", " ")}</small>
+              <small>{staffRole === 'SUPER_ADMIN' ? 'Owner' : scopedRoles.length ? scopedRoles.map(role=>role[0].toUpperCase()+role.slice(1)).join(', ') : 'Staff'}</small>
             </div>
           </div>
         )}
@@ -239,7 +345,7 @@ export default function Admin() {
           aria-controls="admin-navigation"
           onClick={() => setNavOpen(value => !value)}
         >
-          {navOpen ? <X size={18} /> : <Menu size={18} />} {navOpen ? 'Close navigation' : 'Menu'} <span>{pageTitle(page)}</span>
+          {navOpen ? <X size={18} /> : <Menu size={18} />} {navOpen ? 'Close navigation' : 'Menu'} <span>{title}</span>
         </button>
         <nav
           id="admin-navigation"
@@ -256,107 +362,79 @@ export default function Admin() {
           <label className="adm-navigation-search"><Search size={15} aria-hidden="true" />
             <input className="adm-nav-search" aria-label="Find a management page" placeholder="Find a page" value={navigationSearch} onChange={event => setNavigationSearch(event.target.value)} />
           </label>
-          {navigationGroups.map(group => {
-            const visible = group.pages.filter(label => canOpenAdminPage(staffRole,label) &&
-              (label + ' ' + pageTitle(label)).toLowerCase().includes(navigationSearch.trim().toLowerCase()));
-            if (!visible.length) return null;
-            return <div className="adm-nav-group" key={group.title}>
-              <h2>{group.title}</h2>
-              {visible.map(label => <button type="button" key={label} title={pageTitle(label)}
-                aria-label={pageTitle(label)} aria-current={page === label ? 'page' : undefined}
-                aria-pressed={page === label} onClick={() => {setPage(label);setMessage('');setNavigationSearch('');}}>
+          <div className="adm-nav-group">
+            <div className="adm-group-pages">
+              {primaryNavigation.map(label => <button type="button" key={label} title={pageTitle(label)}
+                aria-label={pageTitle(label)} aria-current={currentPage === label||label==='Settings Overview'&&settingsSubpage ? 'page' : undefined}
+                aria-pressed={currentPage === label} onClick={() => {setPage(label);setMessage('');setNavigationSearch('');}}>
                 <NavigationIcon label={label} /><span className="adm-nav-label">{pageTitle(label)}</span>
               </button>)}
-            </div>;
-          })}
+            </div>
+          </div>
         </nav>
         <main>
+          {recordTrail.length>0&&<button type="button" className="adm-text-button adm-record-back" onClick={backToRecord}>Back to {pageTitle(recordTrail.at(-1)!.page)}</button>}
+          {settingsSubpage&&marketAccess?.owner&&
+            <button type="button" className="adm-text-button adm-record-back" onClick={()=>setPage('Settings Overview')}>Back to Store Settings</button>}
           <div className="adm-page-header">
             <div>
-              <p className="adm-breadcrumb">{navigationGroups.find(group => group.pages.includes(page))?.title ?? 'Commerce'}</p>
-              <h1 tabIndex={-1}>{pageTitle(page)}</h1>
+              <p className="adm-breadcrumb">{scoped||choosingCountry ? selectedMarket==='all'?'All Markets':marketNames[selectedMarket]+' · '+(selectedMarket==='GB'?'GBP':'BDT') : 'Shared across markets'}</p>
+              <h1 tabIndex={-1}>{title}</h1>
             </div>
-
           </div>
+          {marketAccess?.clientReview&&<p className="final-review-banner">Client review · Live checkout is closed.</p>}
           {error && <AdminNotice error>{error}</AdminNotice>}
           {message && <AdminNotice>{message}</AdminNotice>}
-          {page === "Editorial content" ? <EditorialAdmin/> : page === "Orders" ? <AdminOrders /> : page === "Returns & refunds" ? <AdminReturns /> : page === "System settings" ? <AdminStoreOperations /> : page === "Shipping" ? <AdminStoreOperations key="delivery" initial="delivery" standalone /> : page === "Payment methods" ? <AdminStoreOperations key="payment" initial="payment" standalone /> : page === "Checkout settings" ? <AdminStoreOperations key="checkout" initial="checkout" standalone /> : page === "Reports" ? (
-            <><AdminOperationsWorkload/><AdminDashboard token={token} navigate={setPage} analytics /></>
-          ) : page === "Staff & permissions" ? (
-            <StaffPanel token={token} />
-          ) : ![
-              "Overview",
-              "Products",
-              "Inventory",
-              "Edit product",
-              "Add product",
-            ].includes(page) ? (
-            <ManagementPanel
-              key={page}
-              token={token}
-              kind={
-                (
-                  {
-                    Orders: "orders",
-                    Customers: "users",
-                    Promotions: "promotions",
-                    "Contact enquiries": "enquiries",
-                    "Live chat": "conversations",
-                    Newsletter: "subscribers",
-                    Reviews: "reviews",
-                    "Customer media": "media",
-                    "Before & After": "comparisons",
-                    Announcements: "announcements",
-                    "Audit logs": "audit_logs",
-                  } as Record<string, string>
-                )[page]
-              }
-            />
-          ) : page === "Overview" ? (
-            ["ADMIN", "SUPER_ADMIN", "STORE_MANAGER", "ORDER_MANAGER"].includes(
-              staffRole,
-            ) ? (
-              <AdminDashboard token={token} navigate={setPage} />
-            ) : (
-              <section className="adm-panel">
-                <div className="adm-panel-heading">
-                  <div>
-                    <h2>Your team workspace</h2>
-                    <p>
-                      Open a management page to review customer activity in your
-                      assigned area.
-                    </p>
-                  </div>
-                </div>
-                <div className="adm-quick">
-                  {(staffRole === "CONTENT_MANAGER"
-                    ? [
-                        "Reviews",
-                        "Customer media",
-                        "Before & After",
-                        "Announcements",
-            "Editorial content",
-                      ]
-                    : ["Contact enquiries", "Live chat", "Customers"]
-                  ).map((label) => (
-                    <button key={label} onClick={() => setPage(label)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )
-          ) : page === "Edit product" || page === "Add product" ? (
-            <AdminProductEditor key={editing?._id || 'new-product'} product={editing} onCancel={() => {setEditing(null); setPage('Products');}} onComplete={message => {setEditing(null); setProductQuery(''); setProductStatus(''); setStockFilter(''); setProductPage(1); setProductLoading(true); setPage('Products'); setMessage(message); setError('');}}/>
+          <div className="adm-page-body" key={(scoped?selectedMarket:'global')+':'+currentPage+':'+recordVisit}>
+          <Suspense fallback={<p className="adm-workspace-loading" role="status">Opening workspace…</p>}>
+          {choosingCountry ? <section className="market-card"><h2>Choose a country</h2><p>Open {pageTitle(currentPage).toLowerCase()} for the country you want to manage.</p>
+            {allowedMarkets.map(code=><button key={code} type="button" className="market-task" onClick={()=>openConfiguration(code,currentPage)}>
+              <span><strong>{marketNames[code]}</strong><small>{code==='GB'?'GBP':'BDT'}</small></span><Globe2 size={17} aria-hidden="true"/>
+            </button>)}
+          </section> : scoped ? (marketError ? <AdminNotice error>{marketError}</AdminNotice>
+            : !marketAccess ? <p role="status">Loading market access…</p>
+            : currentPage === 'Overview' ? <AdminCommerceDashboard selection={selectedMarket} markets={allowedMarkets} open={openConfiguration} reviewWorkspace={marketAccess.reviewWorkspace} review={!!marketAccess.clientReview}/>
+            : currentPage === 'Launch readiness' ? <AdminLaunchReadiness key={selectedMarket} codes={selectedMarket==='all'?allowedMarkets:[selectedMarket]} canOpen={canOpenConfiguration} open={openConfiguration}/>
+            : currentPage === 'Reports' && selectedMarket !== 'all' ? <AdminMarketAnalytics market={selectedMarket}/>
+            : ['Orders','Shipments & tracking'].includes(currentPage) && selectedMarket !== 'all' ? <MarketOrderWorkspace key={selectedMarket+':'+currentPage+':'+recordVisit} market={selectedMarket} markets={allowedMarkets.filter(code=>canOpenConfiguration(code,currentPage))} initialTab={workspaceQueue} shipments={currentPage==='Shipments & tracking'} capabilities={rights} owner={marketAccess.owner} record={recordFocus} openRecord={openConfiguration}/>
+            : selectedMarket !== 'all' && currentPage === 'Payments' && !workspaceQueue ? <AdminTransactions market={selectedMarket} marketChoices={selectableTransactions} testAvailable={marketAccess.reviewWorkspace} record={recordFocus} listAllowed={canViewTransactionList} open={openConfiguration} canViewReturns={Boolean(can('returns.manage')||can('refund.approve'))}
+              paymentOperations={can('finance.read')?()=>openConfiguration(selectedMarket,'Payments','operations'):undefined}/>
+            : selectedMarket !== 'all' && currentPage === 'Returns & refunds' ? <SensitiveAccess key={selectedMarket} title="Confirm your identity to view returns"><AdminReturns market={selectedMarket} canManage={Boolean(can('returns.manage'))} canRefund={Boolean(can('refund.approve'))} reviewWorkspace={marketAccess.reviewWorkspace} initialQueue={workspaceQueue} record={recordFocus} openRecord={openConfiguration} canStock={Boolean(can('stock.read'))} canOrders={Boolean(can('orders.read'))} canPayment={Boolean(can('finance.read')||can('transaction.returns'))}/></SensitiveAccess>
+            : selectedMarket !== 'all' && ['Customers','Contact enquiries','Promotions'].includes(currentPage) ? <MarketRecords key={selectedMarket+currentPage} market={selectedMarket} page={currentPage} owner={marketAccess.owner} canSupport={Boolean(can('support.write'))} initialQueue={workspaceQueue}/>
+            : <AdminMarkets key={selectedMarket} selection={selectedMarket} access={marketAccess} select={selectMarket} view={currentPage} navigate={setPage} openMarketPage={openConfiguration} canOpenMarketPage={canOpenConfiguration} initialQueue={workspaceQueue} record={recordFocus}/>)
+            : currentPage === 'Editorial content' ? <EditorialAdmin open={setPage} managePolicies={marketAccess?.owner}/>
+            : currentPage === 'Settings Overview' ? <><AdminSettings open={openSettings} canDiagnose={!!diagnosticsMarket}/>
+              {additionalTools.length>0&&<details className="market-card adm-extra-tools">
+                <summary>More store tools</summary>
+                <div className="country-row-actions">{additionalTools.map(label=><button key={label} type="button" className="adm-button"
+                  onClick={()=>setPage(label)}><NavigationIcon label={label}/>{pageTitle(label)}</button>)}</div>
+              </details>}
+            </>
+            : settingsPages[currentPage] ? <SettingsForm panel={settingsPages[currentPage]}/>
+            : currentPage === 'Bank transfer' ? <AdminBankTransfer/>
+            : currentPage === 'Technical integrations' || currentPage === 'Diagnostics' ? <SettingsIntegrations open={openSettings} market={currentPage==='Diagnostics'?diagnosticsMarket:undefined}/>
+            : ['Staff & permissions','Security','Roles'].includes(currentPage) ? <StaffPanel securityOnly={currentPage==='Security'} rolesOnly={currentPage==='Roles'}/>
+            : page === 'Audit logs' && marketAccess?.owner ? <StaffAudit/>
+            : sharedRecords[page] ? <GlobalManagement key={page} page={page} token={token} kind={sharedRecords[page]}/>
+            : page === "Edit product" || page === "Add product" ? (
+            <AdminProductEditor key={editing?._id || 'new-product'} product={editing} onCancel={() => {setEditing(null); setPage('Products');}} onComplete={message => {setEditing(null); setProductQuery(''); setProductStatus('');  setProductPage(1); setProductLoading(true); setPage('Products'); setMessage(message); setError('');}}/>
           ) : (
-            <AdminProductCatalog locations={inventoryLocations} lowStockThreshold={lowStockThreshold} inventory={page === 'Inventory'} products={products} total={productTotal} page={productPage} loading={productLoading} busy={busy} query={productQuery} sort={sort} status={productStatus} stock={stockFilter}
+            <AdminProductCatalog inventory={page === 'Inventory'||page==='Older stock records'} products={products} total={productTotal} page={productPage} loading={productLoading} query={productQuery} sort={sort} status={productStatus}
+              onCountry={marketAccess?.owner?(id,code)=>openConfiguration(code,'Products',undefined,{productId:id,section:'product'}):undefined}
               onQuery={value => {setProductQuery(value);setProductPage(1);setProductLoading(true);}} onSort={value => {setSort(value);setProductPage(1);setProductLoading(true);}}
-              onStatus={value => {setProductStatus(value);setProductPage(1);setProductLoading(true);}} onStock={value => {setStockFilter(value);setProductPage(1);setProductLoading(true);}} onPage={value => {setProductPage(value);setProductLoading(true);}}
-              onAdd={() => {setEditing(null);setMessage('');setError('');setPage('Add product');}} onEdit={product => {setMessage('');setError('');setEditing(product);setPage('Edit product');}} onDelete={product => void removeProduct(product)} onRefresh={() => {setProductLoading(true);setProductRefresh(value => value + 1);}}/>
+              onStatus={value => {setProductStatus(value);setProductPage(1);setProductLoading(true);}} onPage={value => {setProductPage(value);setProductLoading(true);}}
+              onAdd={() => {setEditing(null);setMessage('');setError('');setPage('Add product');}} onEdit={product => {setMessage('');setError('');setEditing(product);setPage('Edit product');}}/>
 
           )}
+          </Suspense>
+          </div>
         </main>
       </>
     </div>
   );
+}
+
+function GlobalManagement({page,token,kind}: {page:string;token:string;kind:string}) {
+  const content = <ManagementPanel key={page} token={token} kind={kind}/>;
+  return ['users','enquiries','conversations','subscribers','audit_logs'].includes(kind) ? <SensitiveAccess>{content}</SensitiveAccess> : content;
 }

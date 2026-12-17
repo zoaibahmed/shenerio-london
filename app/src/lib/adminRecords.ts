@@ -41,7 +41,7 @@ export const recordGroups: Record<string, RecordGroup[]> = {
     {title: 'Delivery service', description: 'A clear name and the destinations you actually serve.', fields: [{key: 'name', label: 'Delivery service', required: true}, {key: 'countries', label: 'Eligible destinations', type: 'countries', required: true}]},
     {title: 'Delivery rates', description: 'Enter approved amounts in pounds. No delivery promise is generated automatically.', fields: [{key: 'amountPence', label: 'Delivery charge (GBP)', type: 'number', required: true}, {key: 'minimumPence', label: 'Free delivery threshold (GBP)', type: 'number', help: 'Zero means there is no free-delivery threshold.'}]},
   ],
-  announcements: [{title: 'Announcement content', description: 'A short message with an optional destination.', fields: [{key: 'name', label: 'Internal name', required: true}, {key: 'text', label: 'Announcement', type: 'textarea', required: true}, {key: 'url', label: 'Destination link', help: 'A local route such as /shop or a full HTTPS link.'}, {key: 'position', label: 'Display order', type: 'number', help: 'Lower numbers appear first.'}]}],
+  announcements: [{title: 'Announcement content', description: 'Keep the message under 180 characters. An optional schedule uses your local time.', fields: [{key: 'name', label: 'Announcement name', required: true}, {key: 'text', label: 'Announcement', type: 'textarea', required: true}, {key: 'url', label: 'Destination link', help: 'A local route such as /shop or a full HTTPS link.'}, {key: 'position', label: 'Display order', type: 'number', help: 'Lower numbers appear first.'},{key:'startsAt',label:'Starts (optional)',type:'date'},{key:'endsAt',label:'Ends (optional)',type:'date'}]}],
   reviews: [
     {title: 'Customer experience', description: 'Keep the original words and approved attribution.', fields: [{key: 'name', label: 'Customer attribution', required: true}, {key: 'productId', label: 'Related product', type: 'product'}, {key: 'text', label: 'Customer words', type: 'textarea', required: true}]}, evidence,
   ],
@@ -87,6 +87,10 @@ export function validateRecord(kind: string, values: Record<string, string>, sta
     if (field.type === 'countries' && value && value.split(',').some(code => !/^[A-Z]{2}$/.test(code.trim()))) errors[field.key] = 'Choose destinations using two-letter country codes.';
   }
   const start = parseLocalDate(values.startsAt || ''), end = parseLocalDate(values.endsAt || '');
+  if(kind==='announcements'){
+    if(values.text && values.text.trim().length>180)errors.text='Keep the announcement within 180 characters.';
+    if(start&&end&&end<=start)errors.endsAt='Choose an end date after the start date.';
+  }
   if (kind === 'promotions') {
     if (start && end && end <= start) errors.endsAt = 'Choose an end date after the start date.';
     if (status === 'approved') {

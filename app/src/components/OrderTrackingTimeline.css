@@ -1,0 +1,23 @@
+.order-tracking-history { min-width: 0; overflow-wrap: anywhere; }
+.order-tracking-state { font-weight: 600; }
+.order-tracking-events { margin-block: .75rem; }
+.order-tracking-events summary { padding-block: .4rem; text-underline-offset: 3px; }
+.order-tracking-events ol { list-style: none; padding: 0 0 0 1.1rem; margin: .75rem 0 0 .25rem; border-left: 1px solid #d6c3ca; }
+.order-tracking-events li { position: relative; display: grid; gap: .13rem; margin-block: 0 .85rem; }
+.order-tracking-events li::before { content: ''; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #765968; left: calc(-1.1rem - 4px); top: .58em; }
+.order-tracking-events time, .order-tracking-events li span { font-size: .84rem; }
+.customer-order-details { display: grid; gap: 14px; min-width: 0; }
+.customer-order-details dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,144px),1fr)); gap: 12px; margin: 0; }
+.customer-order-details :is(dt,small) { color: #6a5d62; font-size: .82rem; }
+.customer-order-details dd { margin: 2px 0 0; }
+.customer-order-details address { font-style: normal; }
+.customer-order-details ul { margin: 4px 0 0; padding-inline-start: 1.2rem; }
+.account-tracking-disclosure { margin-block: 7px; }
+.account-tracking-disclosure summary,.order-tracking-events summary { cursor: pointer; font-weight: 600; }
+.account-tracking-disclosure[open] > summary { margin-bottom: 12px; }
+.order-tracking-stages { list-style: none; padding: 0; margin: 1rem 0; }
+.order-tracking-stages li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 14px; border-bottom: 1px solid #ecdfdf; padding: 7px 0 7px 17px; position: relative; }
+.order-tracking-stages li::before { content: ''; position: absolute; inset: 14px auto auto 2px; width: 7px; height: 7px; border-radius: 50%; border: 1px solid #765968; }
+.order-tracking-stages li[data-complete=true]::before { background: #765968; }
+.order-tracking-stages time { font-size: .8rem; }
+@media(max-width:460px){.order-tracking-stages li { grid-template-columns: minmax(0,1fr); gap: 1px; }}

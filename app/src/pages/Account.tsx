@@ -18,17 +18,26 @@ import {
   LogOut,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import OrderRequest, { type OrderRequestSummary } from "@/components/OrderRequest";
+import CustomerOrderDetails, {type CustomerOrder} from "@/components/CustomerOrderDetails";
+import BankTransferReport from "@/components/BankTransferReport";
+import type {CustomerBankTransfer} from "@/lib/checkout";
 import "./CustomerAccount.css";
 type Profile = AccountProfile;
-type Order = {
+type Order = CustomerOrder & {
   _id: string;
   reference: string;
   totalPence: number;
+  currency?: string;
   status: string;
   sandbox: boolean;
   trackingReference?: string;
+  marketCode?:string;
+  courierName?:string;
+  bankTransfer?:CustomerBankTransfer;
   trackingUrl?: string;
   lines?: {productId:string;name:string;qty:number}[];
+  requests?:OrderRequestSummary[];
 };
 export default function Account() {
   const auth = useAuth(),
@@ -37,10 +46,11 @@ export default function Account() {
   const [params] = useSearchParams();
   const [orders, setOrders] = useState<Order[]>([]),
     [ordersOwner, setOrdersOwner] = useState(""),
-    [section, setSection] = useState("Overview"),
+    [section, setSection] = useState(params.get('section')==='orders'?'Your orders':'Overview'),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [editingAddress,setEditingAddress]=useState<number|null>(null);
+  const [openOrder,setOpenOrder]=useState(params.get('order')??'');
   const addressBeingEdited=editingAddress===null?undefined:user?.addresses?.[editingAddress];
   useEffect(() => {
     if (!user?._id || user?.role !== "CUSTOMER") return;
@@ -88,25 +98,18 @@ export default function Account() {
             </div>
             <div>
               <h3>{order.reference}</h3>
-              <p>
-                {order.status.replaceAll("_", " ")}
-                {order.sandbox ? " · Sandbox order" : ""}
-              </p>
-              {order.trackingReference && (
-                <p>Tracking: {order.trackingReference}</p>
-              )}
-              {order.trackingUrl?.startsWith("https://") && (
-                <a
-                  href={order.trackingUrl}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  View carrier tracking
-                </a>
-              )}
+              {order.sandbox&&<p>Sandbox order</p>}
+              {section==="Your orders"?<details className="account-tracking-disclosure" open={openOrder===order.reference} onToggle={event=>{
+                const opened=event.currentTarget.open;
+                setOpenOrder(previous=>opened?order.reference:previous===order.reference?'':previous);
+              }}>
+                <summary>Track Order</summary>
+                <CustomerOrderDetails order={order}/>
+                {order.bankTransfer&&<BankTransferReport reference={order.reference} transfer={order.bankTransfer}/>}
+                <OrderRequest order={order} onSaved={setNotice}/>
+              </details>:<p>{order.status==='cancelled'?'Order cancelled':'See your orders for payment and delivery details.'}</p>}
             </div>
-            <strong>£{(order.totalPence / 100).toFixed(2)}</strong>
-            {section==="Your orders"&&<CustomerOrderRequest order={order} onSaved={setNotice}/>}
+            <strong>{new Intl.NumberFormat("en-GB", {style:"currency", currency:order.currency || "GBP"}).format(order.totalPence / 100)}</strong>
           </article>
         ))
       ) : (
@@ -358,33 +361,4 @@ export default function Account() {
       </div>
     </div>
   );
-}
-
-function CustomerOrderRequest({order,onSaved}:{order:Order;onSaved:(message:string)=>void}) {
-  const [busy,setBusy]=useState(false);
-  const [sent,setSent]=useState(false);
-  const [error,setError]=useState('');
-  const [product,setProduct]=useState(order.lines?.[0]?.productId||'');
-  const item=order.lines?.find(line=>line.productId===product);
-  const type=['pending','processing'].includes(order.status)?'cancel':['dispatched','delivered','fulfilled'].includes(order.status)?'return':null;
-  if(!type || type==='return'&&!item)return null;
-  return <details className="account-order-request"><summary>{type==='cancel'?'Request cancellation':'Request a return'}</summary>
-    {sent?<p role="status">Your request has been sent.</p>:<form onSubmit={async event=>{
-      event.preventDefault();
-      if(busy)return;
-      const data=new FormData(event.currentTarget);
-      setBusy(true);setError('');
-      try {
-        await api('/orders/'+order._id+'/returns','POST',{type,productId:type==='return'?product:'',quantity:type==='return'?Number(data.get('quantity')):0,reason:String(data.get('reason')||'')});
-        setSent(true);onSaved('Your request is ready for Customer Care to review.');
-      } catch(error){setError((error as Error).message);}
-      finally{setBusy(false);}
-    }}>
-      {error&&<p role="alert">{error}</p>}
-      {type==='return'&&<><label>Item<select value={product} onChange={event=>setProduct(event.target.value)}>{order.lines?.map(line=><option key={line.productId} value={line.productId}>{line.name}</option>)}</select></label>
-        <label>Quantity<input name="quantity" type="number" min={1} max={item?.qty} defaultValue={1} required/></label></>}
-      <label>Reason (optional)<textarea name="reason" maxLength={500} rows={2}/></label>
-      <button type="submit" disabled={busy} className="account-text-button">{busy?'Sending…':'Send request'}</button>
-    </form>}
-  </details>;
 }

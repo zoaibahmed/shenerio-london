@@ -14,6 +14,7 @@ export default function CartDrawer() {
       setQty,
       remove,
       subtotal,
+      currency,
       productFor,
       pending,
     loading,
@@ -110,7 +111,7 @@ export default function CartDrawer() {
                         >
                           {product.name}
                         </Link>
-                        <p>{formatPrice(product.price)} GBP</p>
+                        <p>{formatPrice(product.price, currency)}</p>
                         <div className="store-bag-quantity">
                           <button
                             type="button"
@@ -149,7 +150,7 @@ export default function CartDrawer() {
                         >
                           <X size={16} strokeWidth={1.2} />
                         </button>
-                        <span>{formatPrice(product.price * line.qty)}</span>
+                        <span>{formatPrice(product.price === null ? null : product.price * line.qty, currency)}</span>
                       </div>
                     </li>
                   );
@@ -161,7 +162,7 @@ export default function CartDrawer() {
             <div className="store-bag-total">
               <div>
                 <span>Subtotal</span>
-                <strong>{formatPrice(subtotal)} GBP</strong>
+                <strong>{formatPrice(subtotal, currency)}</strong>
               </div>
               <p>
                 Final delivery terms await approval. Sandbox checkout takes no

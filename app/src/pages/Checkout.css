@@ -68,3 +68,5 @@
   .checkout-choice small { font-size: 12px; }
   .checkout-order-summary .checkout-place-order .account-primary { min-height: 48px; }
 }
+.checkout-guest-code { display:block; max-width:100%; overflow-wrap:anywhere; margin:12px auto 24px; padding:12px 14px; border:1px solid #e4d2d4; background:#fbf8f6; border-radius:8px; user-select:text; }
+.checkout-return-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:15px; }

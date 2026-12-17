@@ -1,5 +1,11 @@
 export const apiBase =
   import.meta.env.VITE_API_URL || "http://localhost:4000/api/v1";
+export const browserCookieSessions=import.meta.env.VITE_COOKIE_SESSIONS==='true';
+export const cookieSessionMarker='browser-session';
+export function sessionHeaders():Record<string,string> {
+  const token=sessionStorage.getItem('shenerio-session');
+  return !browserCookieSessions&&token?{Authorization:'Bearer '+token}:{};
+}
 export type ApiProduct = {
   _id: string;
   legacyId?: string;
@@ -7,7 +13,8 @@ export type ApiProduct = {
   name: string;
   description?: string;
   image: string;
-  pricePence: number;
+  pricePence: number | null;
+  currency?: "GBP" | "BDT";
   stock: number;
   reserved: number;
   status: string;
@@ -28,10 +35,10 @@ export async function api<T>(
   const stored = sessionStorage.getItem("shenerio-session"),
     headers = {
       "Content-Type": "application/json",
-      ...(stored ? { Authorization: "Bearer " + stored } : {}),
+      ...sessionHeaders(),
       ...extra,
     };
-  const effective = (headers as Record<string, string>).Authorization?.match(
+  const effective = browserCookieSessions?stored:(headers as Record<string, string>).Authorization?.match(
       /^Bearer (.+)$/,
     )?.[1],
     controller = new AbortController(),
@@ -75,7 +82,7 @@ export async function api<T>(
             ? result.message.join(", ")
             : result.message || "Service unavailable",
         ),
-        { status: response.status },
+        { status: response.status, code: result.code },
       );
     return result;
   } finally {

@@ -11,12 +11,13 @@ import {
 } from "react";
 import { products as approved, type Product } from "@/data/products";
 import { productDetails } from "@/data/productDetails";
+import { countryPreference, useCountryPreference, type MarketCountry } from "@/lib/countries";
 import { api, type ApiProduct } from "@/lib/api";
 export interface CartLine {
   productId: string;
   qty: number;
   name?: string;
-  pricePence?: number;
+  pricePence?: number | null;
   available?: number;
   unavailable?: boolean;
 }
@@ -24,7 +25,8 @@ type CatalogueProduct = Product & { availableStock?: number };
 interface Value {
   lines: CartLine[];
   count: number;
-  subtotal: number;
+  subtotal: number | null;
+  currency: "GBP" | "BDT";
   isOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
@@ -57,7 +59,11 @@ async function ensureToken() {
   return creating;
 }
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const customerSession = user?.role === 'CUSTOMER';
+  const country = useCountryPreference(), currency: "GBP" | "BDT" = country === "BD" ? "BDT" : "GBP";
+  const [loadedCountry, setLoadedCountry] = useState<MarketCountry | null>(null);
+  const marketPath = (path: string) => path + "?country=" + country;
   const [lines, setLines] = useState<CartLine[]>([]),
     [catalogue, setCatalogue] = useState<CatalogueProduct[]>(approved),
     [isOpen, setOpen] = useState(false),
@@ -68,13 +74,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const epoch = useRef(0),
     pendingMerge = useRef(false),
     locked = useRef(false),
-    initial = useRef<Promise<{
-      products: CatalogueProduct[];
-      lines: CartLine[];
-      warning?: string;
-    }> | null>(null);
+    initial = useRef<{ country: MarketCountry; result: Promise<{ products: CatalogueProduct[]; lines: CartLine[]; warning?: string }> } | null>(null);
+  const visibleCatalogue: CatalogueProduct[] = loadedCountry === country ? catalogue : approved.map(product => ({ ...product, price: country === "GB" ? product.price : null, currency }));
   const find = (id: string) =>
-    catalogue.find(
+    visibleCatalogue.find(
       (p) =>
         p.id === id ||
         p.slug === id ||
@@ -82,17 +85,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   async function refresh() {
     const token = await ensureToken();
-    const cart = await api<{ lines: CartLine[] }>("/cart", "GET", undefined, {
+    const cart = await api<{ lines: CartLine[] }>(marketPath("/cart"), "GET", undefined, {
       "x-cart-token": token,
     });
-    setLines(cart.lines);
+    if (countryPreference() === country) setLines(cart.lines);
   }
   useEffect(() => {
     if (status === "checking" || status === "error") return;
     let active = true;
-    if (!initial.current)
-      initial.current = (async () => {
-        const result = await api<{ items: ApiProduct[] }>("/products");
+    if (initial.current?.country !== country)
+      initial.current = { country, result: (async () => {
+        const result = await api<{ items: ApiProduct[] }>("/products?country=" + country);
         const products = result.items.map((p) => {
           const original = approved.find(
             (item) => item.id === p.legacyId || item.slug === p.slug,
@@ -116,7 +119,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
             name: p.name,
             image: p.image || original?.image || "",
             lifestyleImage: original?.lifestyleImage || p.image || "",
-            price: p.pricePence / 100,
+            price: p.pricePence === null ? null : p.pricePence / 100,
+            currency: p.currency ?? currency,
             availableStock: Math.max(0, p.stock - (p.reserved || 0)),
             shortDescription:
               p.description ||
@@ -132,7 +136,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         let token = await ensureToken();
         let cart;
         try {
-          cart = await api<{ lines: CartLine[] }>("/cart", "GET", undefined, {
+          cart = await api<{ lines: CartLine[] }>("/cart?country=" + country, "GET", undefined, {
             "x-cart-token": token,
           });
         } catch (e) {
@@ -143,15 +147,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
             throw e;
           localStorage.removeItem("shenerio-api-cart");
           token = await ensureToken();
-          cart = await api<{ lines: CartLine[] }>("/cart", "GET", undefined, {
+          cart = await api<{ lines: CartLine[] }>("/cart?country=" + country, "GET", undefined, {
             "x-cart-token": token,
           });
         }
         let warning = "";
-        if (sessionStorage.getItem("shenerio-session")) {
+        if (customerSession && sessionStorage.getItem("shenerio-session")) {
           try {
             cart = await api<{ lines: CartLine[] }>(
-              "/cart/claim",
+              "/cart/claim?country=" + country,
               "POST",
               {},
               { "x-cart-token": token },
@@ -162,11 +166,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
           }
         }
         return { products, lines: cart.lines, warning };
-      })();
-    void initial.current
+      })() };
+    void initial.current.result
       .then((result) => {
         if (active) {
           setCatalogue(result.products);
+          setLoadedCountry(country);
           setLines(result.lines);
           pendingMerge.current = Boolean(result.warning);
           setError(result.warning || "");
@@ -183,7 +188,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [revision, status]);
+  }, [revision, status, country, currency, customerSession]);
   useEffect(() => {
     const session = () => {
       epoch.current++;
@@ -209,16 +214,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (!productId) throw Error("This product is currently unavailable.");
       const token = await ensureToken();
       let cart = await api<{ lines: CartLine[] }>(
-        "/cart/items",
+        marketPath("/cart/items"),
         "POST",
         { productId, qty, mode },
         { "x-cart-token": token },
       );
-      if (version !== epoch.current) return false;
-      if (pendingMerge.current && sessionStorage.getItem("shenerio-session")) {
+      if (version !== epoch.current || countryPreference() !== country) return false;
+      if (customerSession && pendingMerge.current && sessionStorage.getItem("shenerio-session")) {
         try {
           cart = await api<{ lines: CartLine[] }>(
-            "/cart/claim",
+            marketPath("/cart/claim"),
             "POST",
             {},
             { "x-cart-token": token },
@@ -228,7 +233,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           setError(readableError(e));
         }
       }
-      if (version !== epoch.current) return false;
+      if (version !== epoch.current || countryPreference() !== country) return false;
       setLines(cart.lines);
       return true;
     } catch (e) {
@@ -241,18 +246,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }
   const value: Value = {
     lines,
-    catalogue,
+    catalogue: visibleCatalogue,
+    currency,
     error,
     loading,
     pending,
     refresh,
     count: lines.reduce((n, l) => n + l.qty, 0),
-    subtotal: lines.reduce(
-      (n, l) =>
-        n +
-        ((l.pricePence ?? (find(l.productId)?.price || 0) * 100) * l.qty) / 100,
-      0,
-    ),
+    subtotal: loadedCountry !== country || lines.some(line => line.pricePence == null) ? null : lines.reduce((total, line) => total + (line.pricePence ?? 0) * line.qty / 100, 0),
     isOpen,
     openCart: () => setOpen(true),
     closeCart: () => setOpen(false),
@@ -267,7 +268,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       for (const line of lines) await update(line.productId, 0);
     },
     productFor: find,
-    available: (id) => (loading ? null : (find(id)?.availableStock ?? 0)),
+    available: (id) => {
+      if (loading || loadedCountry !== country) return null;
+      const product = find(id);
+      return product?.price == null ? 0 : product.availableStock ?? 0;
+    },
   };
   return (
     <Context.Provider value={value}>

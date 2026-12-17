@@ -33,7 +33,7 @@ export default function CountrySelector({ enabled = true }: { enabled?: boolean 
       <select id={id} value={country} onChange={event => selectCountry(event.target.value)} aria-describedby={`${id}-delivery`}>
         {marketCountries.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
       </select>
-      <p id={`${id}-delivery`} aria-live="polite">{message} Prices are in GBP.</p>
+      <p id={`${id}-delivery`} aria-live="polite">{message} Prices are in {country === "BD" ? "BDT" : "GBP"} when available.</p>
     </div>
   )
 }

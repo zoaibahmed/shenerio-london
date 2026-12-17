@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Feedback } from '@/components/Feedback'
 import { readableError } from '@/lib/notifications'
 import { useAuth, SessionStatus } from '@/context/AuthContext'
-import { api, apiBase } from '@/lib/api'
+import { api, apiBase, sessionHeaders } from '@/lib/api'
 import './CustomerAccount.css'
 import './EditorialPages.css'
 import './RoundTwo.css'
@@ -32,7 +32,7 @@ async function upload(file: File) {
   data.append('file', file)
   const response = await fetch(apiBase + '/customer-assets', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + sessionStorage.getItem('shenerio-session') },
+    headers: sessionHeaders(),
     body: data,
   })
   const result = await response.json()

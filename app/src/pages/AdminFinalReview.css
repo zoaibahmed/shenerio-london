@@ -1,0 +1,60 @@
+.admin-shell .final-dashboard-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 26px;
+  padding: clamp(17px, 2.5vw, 32px);
+  border: 1px solid #e8d9df;
+  border-radius: 14px;
+  background: #f7edf1;
+  color: #422e3a;
+}
+.admin-shell .final-dashboard-banner h2 {
+  margin: 0 0 5px;
+  font-size: clamp(19px, 2.1vw, 27px);
+  line-height:1.2;
+  font-weight:650;
+  letter-spacing: -.025em;
+}
+.final-dashboard-banner p,.final-section-head p { margin: 4px 0 0; }
+.final-section-head { display:flex; justify-content:space-between; align-items:start; gap:12px 20px; flex-wrap:wrap; }
+.final-section-head h2 { margin:0; }
+.final-muted,.final-queue-empty,.final-staff-date { color:#685560; }
+.final-staff-date { display:block; margin-top:5px; font-size:.8rem; }
+.final-empty { background:#faf6f5; border:1px dashed #dfd1d9; border-radius:10px; margin-block:14px 0; padding:18px; }
+.final-payment-advanced { border-top:1px solid #e7dce0; margin-top:18px; padding-top:16px; }
+.final-payment-advanced h3 { font-size:1.06rem; font-weight:650; }
+.final-review-banner {
+  padding:8px 13px; margin:0 0 16px; color:#544436; background:#f6eee1; border:1px solid #e6dac6; border-radius:8px;
+}
+.final-confirm-fields { padding:12px!important; border:1px solid #e8dce1!important; border-radius:9px; }
+.final-confirm-fields legend { padding:0 5px; color:#58404f; font-weight:650; }
+.final-record-tabs { margin-block:10px 14px; display:flex; flex-wrap:wrap; gap:4px; }
+.country-drawer.final-edit-drawer {
+  top: clamp(12px, 4vh, 38px);
+  right: clamp(10px, 3vw, 40px);
+  bottom: auto;
+  width: min(475px,calc(100vw - 20px));
+  height: auto;
+  max-height: calc(100dvh - clamp(24px, 8vh, 76px));
+  border-radius:14px;
+}
+.final-edit-drawer label :is(input,select,textarea) { min-width:0; max-width:100%; }
+.final-edit-drawer .market-form >fieldset { min-width:0; display:grid; gap:11px; }
+.final-edit-drawer fieldset[disabled] { opacity:.76; }
+.admin-shell .operational-task-copy { min-width:0; }
+.admin-shell .operational-location { background:#f3e8ed; color:#624656; font-weight:650; }
+.admin-shell .market-summary-grid { align-items:stretch; }
+.admin-shell .adm-page-header { margin-bottom:16px; }
+.admin-shell .market-workspace, .admin-shell .adm-page-body { min-width:0; }
+.admin-shell .adm-page-body :is(.adm-ops-panel,.adm-record-surface,.market-card) {
+  background:#fffefd; border-color:#e7dedb;
+}
+.admin-shell .adm-page-body :is(.adm-directory-table,.adm-data-table) tbody tr:hover { background:#fcf7f9; }
+.operational-lane .final-queue-empty { margin:5px 0 10px 25px; font-size:.85rem; }
+@media (max-width: 780px) {
+  .admin-shell .final-dashboard-banner { margin-top:2px; }
+  .admin-shell .final-dashboard-banner h2 { font-size:1.18rem; }
+  .final-record-tabs button { min-height:40px; }
+}
