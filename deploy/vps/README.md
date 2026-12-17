@@ -1,7 +1,7 @@
 # Deploy SHENERIO on a VPS (test store first)
 
 This guide puts the storefront, Admin and API on one VPS behind your domain, with Stripe **Test Mode only**.
-Caddy serves the website, obtains the HTTPS certificate and forwards `/api/v1/*` to the API on `127.0.0.1:4000`.
+A web server (Caddy, or the **nginx already on the server**) serves the website, provides HTTPS and forwards `/api/v1/*` to the API on `127.0.0.1:4000`. Use **step 7A (nginx)** if nginx is already installed and must stay, otherwise **step 7 (Caddy)**.
 The test store is protected by a site-access login, so only your testers can open it. Live card charging stays off: the API refuses to start in test-store mode if any live approval is set.
 
 Tested target: Ubuntu 22.04/24.04, 1 GB RAM or more, root or sudo access. Commands are run as root unless shown otherwise.
@@ -13,6 +13,8 @@ Create a DNS **A record** that points your chosen host (for example `test.your-d
 Open ports 80 and 443 in the VPS firewall. Do **not** open port 4000.
 
 ## 2. Install Node.js 24, Caddy and Git
+
+If nginx is already installed and must stay, skip the four Caddy lines and install Certbot and the password tool instead: `apt-get install -y certbot python3-certbot-nginx apache2-utils`.
 
 ```bash
 apt-get update && apt-get install -y curl git ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https
@@ -94,6 +96,25 @@ mkdir -p /etc/systemd/system/caddy.service.d
 printf '[Service]\nEnvironmentFile=/etc/caddy/shenerio.env\n' > /etc/systemd/system/caddy.service.d/shenerio.conf
 systemctl daemon-reload && systemctl restart caddy
 ```
+
+## 7A. Website and HTTPS with the existing nginx (instead of step 7)
+
+This adds one site to nginx; other sites on the server are not changed. The example uses `nobleadmin.online`; for another domain, replace it in the config file.
+
+```bash
+cd /opt/shenerio-src
+htpasswd -c /etc/nginx/shenerio-testers.htpasswd shenerio      # type the tester password
+chown root:www-data /etc/nginx/shenerio-testers.htpasswd && chmod 640 /etc/nginx/shenerio-testers.htpasswd
+cp deploy/vps/nginx-shenerio-api-proxy.conf /etc/nginx/snippets/shenerio-api-proxy.conf
+cp deploy/vps/nginx-nobleadmin.online.conf /etc/nginx/sites-available/nobleadmin.online
+grep -rl "nobleadmin.online" /etc/nginx/sites-enabled/ || true   # must list nothing yet (no other config for this domain)
+ln -s /etc/nginx/sites-available/nobleadmin.online /etc/nginx/sites-enabled/nobleadmin.online
+nginx -t && systemctl reload nginx
+certbot --nginx -d nobleadmin.online -d www.nobleadmin.online --redirect --agree-tos -m OWNER_EMAIL --no-eff-email
+nginx -t && systemctl reload nginx
+```
+
+Certbot needs the domain to point straight at the server (Cloudflare **DNS only**, grey cloud) and port 80 open. It renews the certificate automatically (`systemctl list-timers | grep certbot`). If `nginx -t` fails at any point, remove the symlink and reload so the other sites keep working: `rm /etc/nginx/sites-enabled/nobleadmin.online && systemctl reload nginx`.
 
 ## 8. Owner account
 
