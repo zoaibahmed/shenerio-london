@@ -1,0 +1,87 @@
+[
+  {
+    "label": "uk-card-sandbox",
+    "width": 1440,
+    "violations": []
+  },
+  {
+    "label": "uk-card-sandbox",
+    "width": 1024,
+    "violations": []
+  },
+  {
+    "label": "uk-card-sandbox",
+    "width": 768,
+    "violations": []
+  },
+  {
+    "label": "uk-card-sandbox",
+    "width": 390,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-unpriced",
+    "width": 390,
+    "violations": []
+  },
+  {
+    "label": "uk-card-sandbox",
+    "width": 375,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-cod",
+    "width": 1440,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-cod",
+    "width": 390,
+    "violations": []
+  },
+  {
+    "label": "uk-shipping",
+    "width": 1440,
+    "violations": []
+  },
+  {
+    "label": "uk-orders",
+    "width": 1440,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-payments",
+    "width": 1440,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-orders",
+    "width": 1440,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-fulfilment",
+    "width": 1440,
+    "violations": []
+  },
+  {
+    "label": "uk-shipping",
+    "width": 390,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-payments",
+    "width": 390,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-orders",
+    "width": 390,
+    "violations": []
+  },
+  {
+    "label": "bangladesh-fulfilment",
+    "width": 390,
+    "violations": []
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "checks": [
+    "Newsletter rejects bad email and missing consent; API failures do not report success; real subscription and consent persist; unsubscribe works; focus contained and restored",
+    "Automatic invitation appears only after engagement and stays dismissed across reload in the same visit",
+    "Signed-out gate and return from real customer sign-in with OTP; written story plus photo and film uploaded from UI; private MongoDB drafts with consent; draft assets require staff authentication",
+    "Approved customer film plays from the protected media service and the format filters switch between genuine stored records",
+    "Admin review UI requires evidence and deliberate publication; approval displays the actual stored story; rejected media stays private; customer withdrawal removes the published contribution",
+    "Before & After API returns no unapproved evidence"
+  ],
+  "accessibility": [
+    {
+      "name": "Story submission desktop",
+      "violations": []
+    },
+    {
+      "name": "Story submission mobile",
+      "violations": []
+    }
+  ],
+  "errors": []
+}

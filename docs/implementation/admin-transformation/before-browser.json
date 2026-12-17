@@ -1,0 +1,158 @@
+[
+  {
+    "width": 1440,
+    "name": "Dashboard",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Orders",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Products",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Inventory",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Shipping",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Returns & refunds",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Customers",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Analytics",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Staff & permissions",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Promotions",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Contact enquiries",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Live chat",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Newsletter",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Reviews",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Customer media",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Before & After",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Announcements",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Editorial content",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "Audit logs",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "name": "System settings",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "name": "Dashboard",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "name": "Orders",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "name": "Shipping",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "name": "Inventory",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "name": "Returns & refunds",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "name": "System settings",
+    "overflow": false,
+    "errors": []
+  }
+]

@@ -1,0 +1,88 @@
+[
+  {
+    "width": 1440,
+    "market": "all",
+    "overflow": false,
+    "accessibility": []
+  },
+  {
+    "width": 1440,
+    "market": "GB",
+    "overflow": false,
+    "accessibility": []
+  },
+  {
+    "width": 1440,
+    "market": "BD",
+    "overflow": false,
+    "accessibility": []
+  },
+  {
+    "width": 1024,
+    "market": "all",
+    "overflow": false
+  },
+  {
+    "width": 1024,
+    "market": "GB",
+    "overflow": false
+  },
+  {
+    "width": 1024,
+    "market": "BD",
+    "overflow": false
+  },
+  {
+    "width": 768,
+    "market": "all",
+    "overflow": false
+  },
+  {
+    "width": 768,
+    "market": "GB",
+    "overflow": false
+  },
+  {
+    "width": 768,
+    "market": "BD",
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "market": "all",
+    "overflow": false,
+    "accessibility": []
+  },
+  {
+    "width": 390,
+    "market": "GB",
+    "overflow": false,
+    "accessibility": []
+  },
+  {
+    "width": 390,
+    "market": "BD",
+    "overflow": false,
+    "accessibility": []
+  },
+  {
+    "width": 375,
+    "market": "all",
+    "overflow": false
+  },
+  {
+    "width": 375,
+    "market": "GB",
+    "overflow": false
+  },
+  {
+    "width": 375,
+    "market": "BD",
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "storefront": "GBP → blocked BDT → GBP → sandbox guest order",
+    "errors": []
+  }
+]

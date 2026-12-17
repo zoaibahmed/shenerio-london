@@ -1,0 +1,340 @@
+{
+  "responsive": [
+    {
+      "width": 1440,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/our-story",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/our-future",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/founders-letter",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/the-ritual",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/journal",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/contact",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/faq",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/account",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/our-story",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/our-future",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/founders-letter",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/the-ritual",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/journal",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/contact",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/faq",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "route": "/account",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/our-story",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/our-future",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/founders-letter",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/the-ritual",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/journal",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/contact",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/faq",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "route": "/account",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/our-story",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/our-future",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/founders-letter",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/the-ritual",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/journal",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/contact",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/faq",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/account",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/our-story",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/our-future",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/founders-letter",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/the-ritual",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/journal",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/contact",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/faq",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "route": "/account",
+      "overflow": false
+    }
+  ],
+  "checks": [
+    "ingredient mouse and keyboard switches",
+    "country UK/BD persistence",
+    "rectangular popup Escape and validation",
+    "newsletter MongoDB persistence",
+    "new page accessibility",
+    "story private submission with no product",
+    "editorial admin save and reviewed publication",
+    "moderation and owner withdrawal"
+  ],
+  "consoleErrors": []
+}

@@ -1,0 +1,62 @@
+{
+  "menuRoutes": [
+    "/",
+    "/shop",
+    "/formulation",
+    "/our-story",
+    "/our-future",
+    "/founders-letter",
+    "/our-philosophy",
+    "/skincare-stories",
+    "/account/share",
+    "/the-ritual",
+    "/journal",
+    "/journal/niacinamide",
+    "/faq",
+    "/contact",
+    "/product/lumiclear-target-serum",
+    "/product/lumiclear-radiance-cream",
+    "/account",
+    "/checkout",
+    "/forgot-password",
+    "/reset-password",
+    "/unsubscribe",
+    "/shipping-delivery",
+    "/returns-refunds",
+    "/returns-policy",
+    "/privacy-policy",
+    "/cookie-policy",
+    "/terms-conditions",
+    "/order-tracking",
+    "/missing"
+  ],
+  "widths": [
+    1440,
+    1024,
+    768,
+    390,
+    375,
+    720
+  ],
+  "zoomReflowViewport": 720,
+  "touch": "iPhone 13 emulation",
+  "responsiveRoutesPerWidth": 9,
+  "screenshots": [
+    "menu-after-1440",
+    "menu-after-390",
+    "stories-after-1440",
+    "share-after-1440",
+    "ingredients-after-1440",
+    "stories-after-390",
+    "share-after-390",
+    "ingredients-after-390"
+  ],
+  "deliveryConfiguration": {
+    "currency": "GBP",
+    "destinations": {
+      "GB": [],
+      "BD": []
+    }
+  },
+  "errors": []
+}

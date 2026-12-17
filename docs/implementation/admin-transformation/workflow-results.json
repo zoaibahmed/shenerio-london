@@ -1,0 +1,36 @@
+{
+  "checks": [
+    "Operational priority link, configured shipping with Bangladesh disabled and owner-confirmed COD configuration persisted",
+    "Product saved through admin; projected stock displayed before applying; received movement and timestamp verified against Mongo-backed API",
+    "Sandbox card order reserved and dispatched; verified tracking and customer return; staff UI authorised the case",
+    "Orders loading, service error and retry were exercised with a deliberate isolated 503",
+    "Orders date and method filters work; mobile navigation closes on Escape; populated mobile order records fit the viewport",
+    "Sandbox COD displays the configured fee, excludes card controls, uses the server total and stores an unpaid order; Orders distinguishes filtered emptiness"
+  ],
+  "viewportChecks": [
+    1440,
+    1280,
+    1024,
+    768,
+    390,
+    375
+  ],
+  "checkoutAccessibility": [
+    {
+      "width": 1440,
+      "payment": "sandbox card",
+      "violations": []
+    },
+    {
+      "width": 390,
+      "payment": "sandbox card",
+      "violations": []
+    },
+    {
+      "width": 390,
+      "payment": "sandbox COD",
+      "violations": []
+    }
+  ],
+  "errors": []
+}

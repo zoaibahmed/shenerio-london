@@ -1,0 +1,14 @@
+{
+  "environment": "Headless Chromium, this development workstation; directional measurement, not a device-lab or production guarantee",
+  "viewport": 1440,
+  "ingredientTransition": {
+    "frames": 120,
+    "medianMs": 16.699999999999818,
+    "p95Ms": 16.799999999999727,
+    "over33ms": 0,
+    "longTasks": [],
+    "elapsedMs": 1994.5
+  },
+  "scrollResponded": true,
+  "errors": []
+}

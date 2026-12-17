@@ -1,0 +1,97 @@
+{
+  "physicalHeldDispatched": {
+    "afterReserve": [
+      5,
+      1,
+      0
+    ],
+    "afterPayment": [
+      5,
+      1,
+      0
+    ],
+    "afterDispatch": [
+      4,
+      0,
+      1
+    ],
+    "afterDelivery": [
+      4,
+      0,
+      1
+    ],
+    "afterCancellation": [
+      5,
+      0,
+      0
+    ]
+  },
+  "checkout": "TEST-STRIPE-GB-1BE6A3D0356D43D4A650",
+  "decline": "TEST-STRIPE-GB-0698F2600CA14DE4A2EE",
+  "refund": {
+    "amountMinor": 900,
+    "currency": "GBP",
+    "status": "settled",
+    "stripeStatus": "succeeded",
+    "referenceSuffix": "GI0ZhINOqX",
+    "originalPaymentMatched": true
+  },
+  "events": [
+    {
+      "type": "payment_intent.created",
+      "eventSuffix": "GI0iUHFRyw",
+      "status": 200,
+      "live": false
+    },
+    {
+      "type": "payment_intent.created",
+      "eventSuffix": "GI0UUhtpwy",
+      "reference": "TEST-STRIPE-GB-1BE6A3D0356D43D4A650",
+      "status": 200,
+      "live": false
+    },
+    {
+      "type": "checkout.session.completed",
+      "eventSuffix": "GIHdBXC9d3",
+      "reference": "TEST-STRIPE-GB-1BE6A3D0356D43D4A650",
+      "status": 200,
+      "duplicate": 200,
+      "live": false
+    },
+    {
+      "type": "payment_intent.created",
+      "eventSuffix": "GI0fBF8KPe",
+      "reference": "TEST-STRIPE-GB-0698F2600CA14DE4A2EE",
+      "status": 200,
+      "live": false
+    },
+    {
+      "type": "payment_intent.payment_failed",
+      "eventSuffix": "GI0Njvwqay",
+      "reference": "TEST-STRIPE-GB-0698F2600CA14DE4A2EE",
+      "status": 200,
+      "live": false
+    },
+    {
+      "type": "checkout.session.expired",
+      "eventSuffix": "GI8CcLbsUt",
+      "reference": "TEST-STRIPE-GB-0698F2600CA14DE4A2EE",
+      "status": 200,
+      "live": false
+    },
+    {
+      "type": "refund.created",
+      "eventSuffix": "GI0qFvXb8i",
+      "reference": "TEST-STRIPE-GB-1BE6A3D0356D43D4A650",
+      "status": 200,
+      "live": false
+    },
+    {
+      "type": "refund.updated",
+      "eventSuffix": "GI092OE0ul",
+      "reference": "TEST-STRIPE-GB-1BE6A3D0356D43D4A650",
+      "status": 200,
+      "live": false
+    }
+  ]
+}

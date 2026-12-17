@@ -1,0 +1,351 @@
+{
+  "routes": [
+    {
+      "width": 1440,
+      "path": "/",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "path": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "path": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "path": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "path": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "path": "/account/share",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "path": "/",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "path": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "path": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "path": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "path": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "path": "/account/share",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "path": "/",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "path": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "path": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "path": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "path": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "path": "/account/share",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "path": "/",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "path": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "path": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "path": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "path": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "path": "/account/share",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "path": "/",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "path": "/formulation",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "path": "/product/lumiclear-target-serum",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "path": "/product/lumiclear-radiance-cream",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "path": "/skincare-stories",
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "path": "/account/share",
+      "overflow": false
+    }
+  ],
+  "ingredients": [
+    {
+      "width": 1440,
+      "path": "/",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 1440,
+      "path": "/formulation",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 1440,
+      "path": "/product/lumiclear-target-serum",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 1440,
+      "path": "/product/lumiclear-radiance-cream",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 1024,
+      "path": "/",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 1024,
+      "path": "/formulation",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 1024,
+      "path": "/product/lumiclear-target-serum",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 1024,
+      "path": "/product/lumiclear-radiance-cream",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 768,
+      "path": "/",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 768,
+      "path": "/formulation",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 768,
+      "path": "/product/lumiclear-target-serum",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 768,
+      "path": "/product/lumiclear-radiance-cream",
+      "keyboard": true,
+      "stableDimensions": true
+    },
+    {
+      "width": 390,
+      "path": "/",
+      "keyboard": false,
+      "stableDimensions": true
+    },
+    {
+      "width": 390,
+      "path": "/formulation",
+      "keyboard": false,
+      "stableDimensions": true
+    },
+    {
+      "width": 390,
+      "path": "/product/lumiclear-target-serum",
+      "keyboard": false,
+      "stableDimensions": true
+    },
+    {
+      "width": 390,
+      "path": "/product/lumiclear-radiance-cream",
+      "keyboard": false,
+      "stableDimensions": true
+    },
+    {
+      "width": 375,
+      "path": "/",
+      "keyboard": false,
+      "stableDimensions": true
+    },
+    {
+      "width": 375,
+      "path": "/formulation",
+      "keyboard": false,
+      "stableDimensions": true
+    },
+    {
+      "width": 375,
+      "path": "/product/lumiclear-target-serum",
+      "keyboard": false,
+      "stableDimensions": true
+    },
+    {
+      "width": 375,
+      "path": "/product/lumiclear-radiance-cream",
+      "keyboard": false,
+      "stableDimensions": true
+    }
+  ],
+  "newsletter": [
+    {
+      "width": 1440,
+      "modal": "1032×567",
+      "dismissal": true
+    },
+    {
+      "width": 1024,
+      "modal": "976×498",
+      "dismissal": true
+    },
+    {
+      "width": 768,
+      "modal": "720×470",
+      "dismissal": true
+    },
+    {
+      "width": 390,
+      "modal": "362×615",
+      "dismissal": true
+    },
+    {
+      "width": 375,
+      "modal": "347×611",
+      "dismissal": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Newsletter 1440",
+      "violations": []
+    },
+    {
+      "name": "Ingredients /formulation 1440",
+      "violations": []
+    },
+    {
+      "name": "Public Stories 1440",
+      "violations": []
+    },
+    {
+      "name": "Ingredients / 390",
+      "violations": []
+    },
+    {
+      "name": "Newsletter 390",
+      "violations": []
+    },
+    {
+      "name": "Ingredients /formulation 390",
+      "violations": []
+    },
+    {
+      "name": "Ingredients /product/lumiclear-target-serum 390",
+      "violations": []
+    },
+    {
+      "name": "Ingredients /product/lumiclear-radiance-cream 390",
+      "violations": []
+    },
+    {
+      "name": "Public Stories 390",
+      "violations": []
+    }
+  ],
+  "errors": [],
+  "regression": [
+    "Menu and Bangladesh selector",
+    "Three brand routes",
+    "Shopping bag and checkout page smoke",
+    "Customer account page",
+    "Ingredient animation with motion enabled",
+    "Muted inline homepage video loaded and played in private review",
+    "Close button stays reachable in a short 375×570 mobile viewport"
+  ]
+}

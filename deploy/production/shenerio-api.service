@@ -1,0 +1,23 @@
+[Unit]
+Description=SHENERIO commerce API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=shenerio
+Group=shenerio
+WorkingDirectory=/var/lib/shenerio
+EnvironmentFile=/etc/shenerio/production.env
+ExecStart=/usr/bin/node /srv/shenerio/current/backend/dist/main.js
+Restart=on-failure
+RestartSec=5s
+UMask=0027
+StateDirectory=shenerio
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
