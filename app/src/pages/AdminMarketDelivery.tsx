@@ -87,8 +87,8 @@ export function AdminMarketDelivery({ market, currency, owner, busy, policy = em
     <label>Delivery estimate <small>Required</small><input name="estimate" required maxLength={120} placeholder="Approved delivery window" defaultValue={row?.estimate}/></label>
     <label>Eligible postal prefixes<input name="prefixes" placeholder="Blank allows all areas in this market" defaultValue={row?.prefixes.join(', ')}/></label>
     <label>Courier<select name="courier" required defaultValue={row?.courierId || ''}><option value="">Choose a courier</option>{policy.couriers.map(item => <option key={item.id} value={item.id}>{item.name}{item.active ? '' : ' (inactive)'}</option>)}</select></label>
-    <label>Pickup warehouse <small>Required</small><select name="warehouse" required defaultValue={row?.warehouseId || ''}><option value="">Choose the approved pickup location</option>{warehouses.map(item => <option key={item.code} value={item.code}>{item.name}{item.active ? '' : ' (inactive)'}</option>)}</select></label>
-    <p className="final-muted">This warehouse is the collection location for this service. Customer returns use a separately authorised address.</p>
+    <label>Sends from <small>Required</small><select name="warehouse" required defaultValue={row?.warehouseId || (warehouses.some(item=>item.code==='shop-stock')?'shop-stock':'')}><option value="">Choose where orders are sent from</option>{warehouses.map(item => <option key={item.code} value={item.code}>{item.name}{item.code==='shop-stock'?' (default)':''}{item.active ? '' : ' (inactive)'}</option>)}</select></label>
+    <p className="final-muted">Most stores send everything from Shop stock. Choose a warehouse only if you keep stock there.</p>
     {market==='BD'&&<label className="market-checkbox"><input name="codContracted" type="checkbox" defaultChecked={row?.codContracted??Boolean(row&&policy.cod?.courierId===row.courierId)}/> Contracted for cash on delivery</label>}
     <details><summary>Parcel limits and returns</summary>
       <label>Maximum weight in grams <small>Optional</small><input name="maxGrams" type="number" min={1} max={100000000} defaultValue={row?.maxGrams??''}/></label>
@@ -125,7 +125,7 @@ export function AdminMarketDelivery({ market, currency, owner, busy, policy = em
         <div><strong>{row.name}</strong><small>{row.active ? 'Enabled' : 'Disabled'} · {row.estimate}{row.rate !== undefined && ' · ' + adminMoney(row.rate, currency)}<br/>{row.prefixes.length ? row.prefixes.join(', ') : 'All postal areas'}</small></div>
         {owner&&<button type="button" className="adm-button" onClick={()=>{setActiveService(row.active);setServiceDraft(row);}}>Edit service<span className="sr-only"> {row.name}</span></button>}
       </li>)}</ul> : <p className="final-empty">No market delivery services configured.</p>}
-      {owner&&(!policy.couriers.length||!warehouses.length)&&<p>Add a courier and a pickup warehouse before creating a service.</p>}
+      {owner&&(!policy.couriers.length||!warehouses.length)&&<p>Add a courier before creating a delivery service.</p>}
       {serviceDraft&&serviceForm(serviceDraft==='new'?undefined:serviceDraft)}
     </section>}
     {area!=='services'&&<section className="market-card">

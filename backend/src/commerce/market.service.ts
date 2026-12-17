@@ -8,6 +8,8 @@ import { Assignments, Capability, MarketRole, effective } from '../auth/market-p
 import { confirmedInci } from './confirmed-inci';
 import { bankSettingsCollection, fields, line, whole } from './store-settings';
 import { MarketDeliveryPolicy, parseMarketDelivery } from './market-delivery';
+
+export const shopStockLocation = 'shop-stock';
 import { StoreSettingsService } from './store-settings.service';
 import { OrderNotifications } from './order-notifications.service';
 
@@ -52,6 +54,14 @@ export class MarketService {
       this.db.collection('inventory_events').createIndex({movementRef:1},{unique:true,partialFilterExpression:{movementRef:{$type:'string'}}}),
       this.db.collection('inventory_events').createIndex({marketCode:1,createdAt:-1,_id:-1}),
     ]);
+    await Promise.all(marketCodes.map(code=>this.ensureShopStock(code)));
+  }
+  /** Built-in stock location: stock added without choosing a warehouse goes here and is sellable at once.
+   *  Warehouses remain available as an optional, advanced way to hold stock. */
+  ensureShopStock(code: Market, session?: ClientSession) {
+    return this.db.collection('market_warehouses').updateOne({ marketCode: code, code: shopStockLocation },
+      { $setOnInsert: { marketCode: code, code: shopStockLocation, name: 'Shop stock', active: true, dispatchEnabled: true, returnsEnabled: true, builtIn: true, createdAt: new Date() } },
+      { upsert: true, session });
   }
   async transaction<T>(work: (session: ClientSession) => Promise<T>) {
     const session = await this.db.startSession();
@@ -87,7 +97,7 @@ export class MarketService {
   }
   canDispatchWarehouse(row: Record<string, unknown>) {
     return row.active===true && row.dispatchEnabled!==false &&
-      (this.reviewWorkspace() || (row.addressConfirmed===true && row.developmentOnly!==true));
+      (row.builtIn===true || this.reviewWorkspace() || (row.addressConfirmed===true && row.developmentOnly!==true));
   }
   async hiddenProducts(code:Market) {
     const rows=await this.catalog().find({marketCode:code,'publishedListing.visible':false},{projection:{productId:1}}).toArray();
@@ -118,6 +128,7 @@ export class MarketService {
     return Boolean(await this.db.collection<{ _id: string }>('commerce_settings').findOne({ _id: 'phase-1-market-import' }, { session }));
   }
   async initialize(actor: string) {
+    await Promise.all(marketCodes.map(code => this.ensureShopStock(code)));
     return this.transaction(async session => {
       if (await this.alreadyInitialized(session)) return { initialized: true };
       const products = await this.db.collection('products').find({ slug: { $in: Object.keys(opening) }, deletedAt: { $exists: false } }, { session }).toArray();
@@ -280,6 +291,7 @@ export class MarketService {
     const data = fields(body, ['code', 'name', 'address', 'stockLocation', 'team', 'active', 'reason', 'locationCode', 'addressDetails', 'contactName', 'contactPhone', 'manager', 'dispatchEnabled', 'returnsEnabled', 'addressConfirmed', 'developmentOnly']);
     const id = data.code === undefined ? randomUUID() : line(data.code, 'warehouse reference', 80, true);
     const reason = line(data.reason, 'change reason', 500, true);
+    if (id === shopStockLocation) throw new BadRequestException('Shop stock is built in and cannot be edited. Add a separate warehouse instead.');
     if (typeof data.active !== 'boolean') throw new BadRequestException('Choose whether this location is active.');
     for (const key of ['dispatchEnabled','returnsEnabled','addressConfirmed','developmentOnly']) {
       if (data[key]!==undefined && typeof data[key]!=='boolean') throw new BadRequestException('Choose a valid warehouse configuration.');
@@ -320,8 +332,10 @@ export class MarketService {
   }
   async receive(code: Market, body: unknown, actor: string) {
     const data = fields(body, ['productId', 'warehouseId', 'batch', 'expiry', 'received', 'verified', 'damaged', 'reason', 'receiptKey']);
-    const productId = line(data.productId, 'product', 50, true), warehouseId = line(data.warehouseId ?? '', 'warehouse', 80);
-    const batch = line(data.batch, 'batch number', 100, true), expiry = line(data.expiry, 'expiry date', 10, true);
+    // No warehouse chosen: the stock goes to the built-in shop stock location.
+    const productId = line(data.productId, 'product', 50, true), warehouseId = line(data.warehouseId ?? '', 'warehouse', 80) || shopStockLocation;
+    const expiry = line(data.expiry, 'expiry date', 10, true);
+    const batch = line(data.batch ?? '', 'batch number', 100) || 'STOCK-' + expiry;
     if(/^return-[0-9a-f]{24}$/i.test(batch))throw new BadRequestException('Use the physical batch number from the received stock.');
     const received = whole(data.received, 'received quantity', 1), verified = whole(data.verified, 'verified sellable quantity'), damaged = whole(data.damaged, 'damaged quantity');
     const expiryDay = new Date(expiry + 'T00:00:00Z'), expiryPattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -329,11 +343,12 @@ export class MarketService {
     expiryDay.setUTCDate(expiryDay.getUTCDate() + 1);
     const expiresAt = marketMidnight(expiryDay, code);
     if (verified && +expiresAt <= Date.now()) throw new BadRequestException('Expired stock cannot be verified as sellable.');
-    const reason = line(data.reason, 'receipt reference or reason', 500, true);
+    const reason = line(data.reason ?? '', 'receipt reference or reason', 500) || 'Stock added';
     const receiptKey= data.receiptKey===undefined?randomUUID():line(data.receiptKey,'receipt reference',80,true);
     const movementRef=JSON.stringify(['receipt',code,receiptKey]);
     const pendingRef=JSON.stringify(['pending-receipt',code,receiptKey]);
     return this.transaction(async session => {
+      if (warehouseId === shopStockLocation) await this.ensureShopStock(code, session);
       if (warehouseId && !await this.db.collection('market_warehouses').findOne({ marketCode: code, code: warehouseId, active: true }, { session })) throw new BadRequestException('Choose an active warehouse in this market.');
       if (!await this.db.collection('products').findOne({ _id: this.id(productId), deletedAt: { $exists: false } }, { session })) throw new NotFoundException('Product not found.');
       const key = { marketCode: code, productId, warehouseId, batch };

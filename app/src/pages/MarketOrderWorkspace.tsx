@@ -23,7 +23,7 @@ type Order={
 type Result={items:Order[];total:number;page:number;limit:number;dataset:string};
 type Picking={warehouse?:string;items:{lotId:string;productId:string;warehouseId:string;name?:string;batch?:string;qty:number;available:boolean}[]};
 type Props={market:MarketCode;markets:MarketCode[];initialTab?:string;shipments:boolean;capabilities:string[];owner:boolean;record?:MarketRecordFocus;openRecord:MarketNavigation};
-const orderViews=[['new','New Orders'],['to_pack','To Pack'],['ready_to_send','Ready to Send'],['on_the_way','On the Way'],['problems','Problems']];
+const orderViews=[['new','New Orders'],['to_pack','To Pack'],['ready_to_send','Ready to Send'],['on_the_way','On the Way'],['delivered','Delivered'],['problems','Problems'],['cancelled','Cancelled'],['all','All orders']];
 const deliveryViews=[['ready_to_send','Ready to Send'],['booked','Booked'],['waiting_pickup','Waiting for Pickup'],['handed_over','Handed to Courier'],['on_the_way','On the Way'],['delivered','Delivered'],['shipment_issue','Problems']];
 const initial={q:'',from:'',to:'',payment:'',returns:'',dataset:'all',staff:'',fulfilment:'',method:''};
 const packingIssues={missing:'Product missing',damaged:'Damaged product',shortage:'Quantity shortage',partial:'Partial packing',incorrect:'Incorrect item',cancellation_requested:'Cancellation requested'};
@@ -148,7 +148,7 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
         <button type="button" className="adm-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><SlidersHorizontal size={16} aria-hidden="true"/>Filter</button>
       </div>
       {expanded&&<div className="adm-order-filters">
-        <label>Order view<select aria-label="Order view" value={tab} onChange={e=>{setTab(e.target.value);setPage(1);}}>{views.map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="all">All orders</option>{!shipments&&<><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></>}</select></label>
+        <label>Order view<select aria-label="Order view" value={tab} onChange={e=>{setTab(e.target.value);setPage(1);}}>{views.map(([key,label])=><option key={key} value={key}>{label}</option>)}{!views.some(([key])=>key==='all')&&<option value="all">All orders</option>}{!shipments&&<><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></>}</select></label>
         <label>Payment<select value={filters.payment} onChange={e=>updateFilter('payment',e.target.value)}><option value="">All payment states</option>{Object.entries(paymentLabels).filter(([key])=>!key.startsWith('sandbox')||result?.data?.dataset==='isolated-test'||filters.dataset==='sandbox').map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         {can('finance.read')&&<label>Method<select aria-label="Filter by payment method" value={filters.method} onChange={e=>updateFilter('method',e.target.value)}><option value="">All methods</option><option value="card">Card</option><option value="CASH_ON_DELIVERY">Cash on delivery</option></select></label>}
         <label>Returns<select aria-label="Returns" value={filters.returns} onChange={e=>updateFilter('returns',e.target.value)}><option value="">All orders</option><option value="return_requested">Open returns</option><option value="refund_pending">Refund pending</option><option value="refunded">Refunded</option></select></label>

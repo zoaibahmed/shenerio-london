@@ -27,7 +27,7 @@ const queues=[['new','New Requests'],['in_progress','In Progress'],['completed',
 type OrderContact = { email?: string; deliveryAddress?: { name?: string }; paymentStatus: string;paymentMethod?:string;warehouseId?:string;warehouseName?:string;payment?:{provider:string} }
 
 export default function AdminReturns({market,canManage=false,canRefund=false,reviewWorkspace=false,initialQueue='',record,openRecord,canStock=false,canOrders=false,canPayment=false}:{market?:MarketCode;canManage?:boolean;canRefund?:boolean;reviewWorkspace?:boolean;initialQueue?:string;record?:MarketRecordFocus;openRecord?:MarketNavigation;canStock?:boolean;canOrders?:boolean;canPayment?:boolean} = {}) {
-  const [dataset,setDataset]=useState(record?.dataset??(market&&reviewWorkspace&&(initialQueue||record?.returnId)?'all':'production'))
+  const [dataset,setDataset]=useState(record?.dataset??(reviewWorkspace?(market?'all':'sandbox'):'production'))
   const [queue,setQueue]=useState(initialQueue||'new')
   const [page,setPage]=useState(1)
   const [version,refresh]=useState(0)

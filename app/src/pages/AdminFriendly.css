@@ -1,0 +1,58 @@
+/* Friendlier Admin pop-ups, side panels and forms. Loaded last, so it refines the earlier layers. */
+
+/* Side panels: comfortable width, readable spacing, actions always reachable. */
+.country-drawer.adm-record-drawer { width: min(640px, 100vw); padding: 30px 32px 0; display: flex; flex-direction: column; }
+.country-drawer.adm-record-drawer > header { margin-bottom: 20px; padding-bottom: 20px; }
+.country-drawer.adm-record-drawer > div { flex: 1; padding-bottom: 28px; }
+.country-drawer .market-form fieldset { gap: 16px 18px; }
+.country-drawer .market-form label { display: flex; flex-direction: column; gap: 7px; font-size: 13px; font-weight: 500; color: #3f464c; }
+.country-drawer .market-form label > small { font-size: 12px; font-weight: 400; line-height: 1.55; color: #626a6f; }
+.country-drawer .market-form-actions,
+.country-drawer form > .country-row-actions:last-child {
+  position: sticky; bottom: 0; z-index: 1; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
+  margin: 18px -32px 0; padding: 14px 32px; background: #fff; border-top: 1px solid #eceae6;
+}
+.country-drawer .market-form-actions > button,
+.country-drawer form > .country-row-actions:last-child > button { min-width: 140px; }
+
+/* Tabs inside side panels: bigger, clearer targets. */
+.country-drawer .adm-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid #ece7e2; padding-bottom: 10px; margin-bottom: 16px; }
+.country-drawer .adm-tabs > button { min-height: 38px; padding: 8px 14px !important; border-radius: 999px; border: 1px solid transparent; background: transparent; font-size: 13px !important; color: #55595d; }
+.country-drawer .adm-tabs > button[aria-pressed="true"] { background: #f1e9eb; border-color: #e6d6da; color: #3b3034; font-weight: 600; }
+.country-drawer .adm-tabs > button:hover { background: #f7f3f4; }
+
+/* Simple stock form: one clear column. */
+.country-drawer .stock-form fieldset { grid-template-columns: 1fr; }
+.stock-form-hint { font-size: 13px; line-height: 1.6; color: #5f666b; background: #faf7f5; border: 1px solid #efe7e3; border-radius: 8px; padding: 10px 12px; margin: 4px 0 8px; }
+.field-optional { font-weight: 400; color: #7a8085; }
+.stock-form-advanced { border: 1px solid #ebe6e2; border-radius: 10px; padding: 0 14px; background: #fcfbfa; }
+.stock-form-advanced > summary { cursor: pointer; padding: 12px 0; font-size: 13px; color: #5c5357; }
+.stock-form-advanced[open] { padding-bottom: 14px; display: grid; gap: 14px; }
+
+/* Stock summary: the three numbers that matter first. */
+.country-stock-main { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.country-stock-main dd { font-size: 24px; }
+.stock-more-detail { margin: 10px 0 6px; }
+.stock-more-detail > summary { cursor: pointer; font-size: 13px; color: #5c5357; padding: 6px 0; }
+
+/* Collapsible sections read as cards. */
+.admin-shell main details.market-card > summary,
+.country-drawer details > summary { cursor: pointer; font-weight: 500; }
+
+/* Order and record tabs scroll sideways instead of wrapping awkwardly on small screens. */
+.admin-shell main .adm-tabs { overflow-x: auto; scrollbar-width: thin; }
+.admin-shell main .adm-tabs > button { white-space: nowrap; }
+
+/* Centered dialogs: roomier text and full-width actions on phones. */
+.adm-dialog p { font-size: 14px; line-height: 1.65; }
+
+@media (max-width: 767px) {
+  .country-drawer.adm-record-drawer { padding: 24px 18px 0; }
+  .country-drawer .market-form-actions,
+  .country-drawer form > .country-row-actions:last-child { margin-inline: -18px; padding-inline: 18px; }
+  .country-drawer .market-form-actions > button,
+  .country-drawer form > .country-row-actions:last-child > button { flex: 1; }
+  .country-stock-main { grid-template-columns: 1fr !important; }
+  .adm-dialog-actions { flex-direction: column-reverse; }
+  .adm-dialog-actions > button { width: 100%; min-height: 44px; }
+}

@@ -8,6 +8,7 @@ import { ChangeReasonField,OwnerPasswordField } from '@/components/admin/OwnerCo
 import { adminMoney } from '@/components/admin/admin-format';
 import { api } from '@/lib/api';
 import './AdminMarkets.css';
+import './AdminFriendly.css';
 
 import { AdminMarketDelivery, type DeliveryPolicy } from './AdminMarketDelivery';
 import { marketNames, roleDescriptions, type MarketAccess, type MarketCode, type MarketNavigation, type MarketRecordFocus } from '@/lib/adminMarkets';
@@ -20,7 +21,7 @@ type Product = { _id: string; name: string; sku: string; price: number | null; p
   image?:string;description?:string;category?:string;weightGrams?:number; canSell?:boolean; priceUpdatedAt?:string;low?:boolean;
   onHand?:number;singleWarehouse?:number;byWarehouse?:{id:string;onHand:number;ready:number;held:number;onHold:number;dispatchEligible:boolean}[];
   listingDraft?:{description:string;image:string;visible?:boolean};listingRevision?:number;listingPublished?:boolean };
-type Warehouse = { code: string; name: string; address?: string; stockLocation?: string; team?: string; active: boolean;
+type Warehouse = { code: string; name: string; builtIn?: boolean; address?: string; stockLocation?: string; team?: string; active: boolean;
   locationCode?:string; addressDetails?:{line1:string;line2:string;city:string;region:string;postalCode:string};
   manager?:string; contactName?:string;contactPhone?:string;dispatchEnabled?:boolean;returnsEnabled?:boolean;addressConfirmed?:boolean;developmentOnly?:boolean };
 type Lot = StockLot;
@@ -151,7 +152,7 @@ export default function AdminMarkets({ selection, access, select, view, navigate
         <MarketSummary data={data}/>
         {work}
       </>}
-      {view==='Inventory' && data.lots.length===0 && <SetupPath title="Set up local inventory" steps={['Register an active warehouse','Receive physical stock','Verify batch and expiry','Confirm units available for dispatch']} action={can('shipping.read')?()=>navigate('Warehouses'):undefined} actionLabel="Open warehouses"/>}
+      {view==='Inventory' && data.lots.length===0 && <SetupPath title="Add your first stock" steps={['Open Products','Choose Add stock on a product','Enter the quantity and expiry date','The units are available on the website straight away']} action={()=>navigate('Products')} actionLabel="Open products"/>}
       {['Products','Inventory','Market pricing'].includes(view) && <MarketInventory data={data} busy={busy} error={error} mutate={mutate} canReceive={can('stock.receive')} canAdjust={can('stock.adjust')} canPrice={can('prices.write')} canList={can('catalog.write')} owner={access.owner} view={view} initialQueue={initialQueue} record={record} open={openLocal} canOpen={canOpenLocal} navigateMarket={openMarketPage} revision={revision}/>}
       {view === 'Warehouses' && <WarehouseWorkspace data={data} owner={access.owner} canWarehouse={can('warehouse.write')} busy={busy} mutate={mutate} record={record} open={openLocal} canOpen={canOpenLocal} error={error}/>}
       {['Shipping','Courier management','Market configuration','Taxes & currency'].includes(view) && <MarketConfiguration data={data} view={view} owner={access.owner} busy={busy} mutate={mutate} error={error} readiness={()=>openMarketPage(data.code,'Launch readiness')}/>}
@@ -248,22 +249,22 @@ function MarketInventory({data,busy,error,mutate,canReceive,canAdjust,canPrice,c
       {showRecords&&record?.section==='batches'&&<BatchRecords key={revision} endpoint={endpoint} focus={record} warehouses={data.warehouses} open={open} canWarehouse={canOpen('Warehouses')}
         adjust={canAdjust?lot=>setEditor({kind:'adjust',productId:lot.productId,lot}):undefined}/>}
     </Section>
-    {view==='Products'&&canReceive&&Boolean(data.pendingStock?.length)&&<details className="market-card stock-intake-list">
-      <summary>Stock awaiting a warehouse</summary>
+    {view==='Products'&&canReceive&&Boolean(data.pendingStock?.length)&&<details className="market-card stock-intake-list" open>
+      <summary>Stock saved earlier, not yet on the website</summary>
       <ul>{data.pendingStock?.map(row=><li key={row._id}>
         <span>{data.products.find(item=>item._id===row.productId)?.name??'Archived product'} · {row.quantity} units · {row.batch}</span>
-        {data.warehouses.some(warehouse=>warehouse.active)&&<button type="button" className="adm-button" onClick={()=>setEditor({kind:'receive',productId:row.productId,pending:row})}>Assign warehouse</button>}
+        <button type="button" className="adm-button" onClick={()=>setEditor({kind:'receive',productId:row.productId,pending:row})}>Add to website stock</button>
       </li>)}</ul>
     </details>}
     {view==='Products'&&canList&&data.products.some(product=>product.inciStatus)&&<Section title="More options"><IngredientDraft products={data.products} endpoint={endpoint}/></Section>}
-    {(editor||record?.section==='price'&&selected&&canPrice||record?.section==='receive'&&canReceive||record?.section==='product'&&selected)&&<CountryRecordDrawer title={activeEditor?getTitle():record?.section==='price'?'Edit selling price':record?.section==='receive'?'Receive stock':'Product details'}
+    {(editor||record?.section==='price'&&selected&&canPrice||record?.section==='receive'&&canReceive||record?.section==='product'&&selected)&&<CountryRecordDrawer title={activeEditor?getTitle():record?.section==='price'?'Edit selling price':record?.section==='receive'?'Add stock':'Product details'}
       description={[data.name,(editorProduct??selected)?.name].filter(Boolean).join(' · ')} busy={busy}
       close={()=>{setEditor(undefined);if(!editor||['price','receive','product'].includes(record?.section??''))open(view,{productId:selected?._id});}}>
       {error&&<AdminNotice error>{error}</AdminNotice>}
       {activeEditor==='receive'||!activeEditor&&record?.section==='receive'?<ReceiveStock data={data} busy={busy} productId={editorProduct?._id??selected?._id} warehouseId={record?.warehouseId} pending={editor?.pending}
         save={fields=>mutate(endpoint+'/receipts','POST',fields)} done={(productId,warehouseId)=>{
           setEditor(undefined);
-          if(view==='Products'&&activeEditor){setStockNotice(warehouseId?'Stock receipt saved.':'Intake saved. Units are unavailable for sale until checked and assigned to a warehouse.');}
+          if(view==='Products'&&activeEditor){setStockNotice(warehouseId===shopStock?'Stock added. It is available on the website now.':'Stock saved at the warehouse.');}
           else if(warehouseId)open('Inventory',{productId,warehouseId,section:'history'});
           else open('Products',{productId});
         }}/>:
@@ -308,13 +309,14 @@ function ProductOverview({product,data,canOpen,canPrice,canList,canReceive,open,
       {owner&&<ProductSummary code={other} productId={product._id}/>}
     </section>}
     {tab==='Stock'&&hasStock&&<section><h3>Stock in {data.name}</h3>
-      <dl className="country-stock-stats"><Metric label="Physical stock" value={count.format(product.onHand??0)}/><Metric label="Ready to sell" value={count.format(product.available)}/><Metric label="Held for orders" value={count.format(product.reserved)}/><Metric label="On hold for inspection" value={count.format(product.quarantined)}/><Metric label="Most one warehouse can send" value={count.format(product.singleWarehouse??0)}/><Metric label="Planned first delivery" value={count.format(product.planned)}/></dl>
-      <p>Physical stock includes units on hold and damaged units. Ready to sell counts checked, unexpired units that are free to dispatch. A price and published listing are also required.</p>
+      <dl className="country-stock-stats country-stock-main"><Metric label="Ready to sell on the website" value={count.format(product.available)}/><Metric label="Held for open orders" value={count.format(product.reserved)}/><Metric label="Total in stock" value={count.format(product.onHand??0)}/></dl>
+      <details className="stock-more-detail"><summary>More stock detail</summary><dl className="country-stock-stats"><Metric label="On hold for inspection" value={count.format(product.quarantined)}/><Metric label="Most one location can send" value={count.format(product.singleWarehouse??0)}/><Metric label="Planned first delivery" value={count.format(product.planned)}/></dl></details>
+      <p className="stock-form-hint">Customers can buy the “ready to sell” units. Units in open orders are held until the order is sent or cancelled.</p>
       {!product.canSell&&<p>This product cannot currently be ordered in this country.</p>}
       <ul className="country-entry-list">{byWarehouse.map(location=><li key={location.id}><div><strong>{data.warehouses.find(w=>w.code===location.id)?.name??location.id}</strong><small>{location.ready} ready · {location.held} held for orders · {location.onHold} on hold</small></div>
         <div className="country-row-actions"><button type="button" className="adm-button" onClick={()=>open('Inventory',{productId:product._id,warehouseId:location.id,section:'batches'})}>View batches</button>
           {canOpen('Warehouses')&&<button type="button" className="adm-text-button" onClick={()=>open('Warehouses',{warehouseId:location.id,productId:product._id})}>Warehouse details</button>}</div></li>)}</ul>
-      <div className="country-row-actions">{canReceive&&<button type="button" className="adm-button-primary" onClick={()=>receive(product._id)}>Receive stock</button>}
+      <div className="country-row-actions">{canReceive&&<button type="button" className="adm-button-primary" onClick={()=>receive(product._id)}>Add stock</button>}
         <button type="button" className="adm-button" onClick={()=>open('Inventory',{productId:product._id,section:'batches'})}>Batches and expiry</button>
         <button type="button" className="adm-button" onClick={()=>open('Inventory',{productId:product._id,section:'history'})}>Stock history</button></div>
     </section>}
@@ -360,48 +362,50 @@ function PriceEditor({product,data,busy,action}:{product:Product;data:Snapshot;b
   </>;
 }
 
+const shopStock='shop-stock';
 function ReceiveStock({data,busy,productId,warehouseId,save,done,pending}:{
   data:Snapshot;busy:boolean;productId?:string;warehouseId?:string;save:(fields:object)=>Promise<boolean>;pending?:PendingStock;
   done:(productId:string,warehouseId:string)=>void;
 }) {
   const [receiptKey]=useState(()=>pending?.receiptKey??crypto.randomUUID());
-  const [condition,setCondition]=useState('');
-  const [draft,setDraft]=useState<{productId:string;warehouseId:string;batch:string;expiry:string;received:number;verified:number;damaged:number;reason:string}>();
+  const [condition,setCondition]=useState('checked');
   const [error,setError]=useState('');
-  const warehouses=data.warehouses.filter(w=>w.active);
-  const [warehouse,setWarehouse]=useState(warehouseId??(warehouses.length===1?warehouses[0].code:''));
-  return <form className="market-form" onSubmit={async event=>{
+  // Warehouses are optional: stock goes straight to the built-in shop stock and is sellable at once.
+  const warehouses=data.warehouses.filter(w=>w.active&&!w.builtIn&&w.code!==shopStock);
+  const [warehouse,setWarehouse]=useState(warehouseId&&warehouseId!==shopStock?warehouseId:'');
+  const [advanced,setAdvanced]=useState(Boolean(warehouse));
+  return <form className="market-form stock-form" onSubmit={async event=>{
     event.preventDefault();if(busy)return;
-    if(draft){if(await save({...draft,receiptKey}))done(draft.productId,draft.warehouseId);return;}
     const values=new FormData(event.currentTarget);
     const received=Number(values.get('received'));
-    const warehouse=String(values.get('warehouse')||'');
-    const verified=warehouse?(condition==='checked'?received:condition==='mixed'?Number(values.get('verified')):0):0;
-    const damaged=warehouse&&condition==='mixed'?Number(values.get('damaged')):0;
-    if(verified+damaged>received){setError('Checked and damaged units cannot exceed the quantity received.');return;}
+    const target=advanced?warehouse:'';
+    const verified=!target||condition==='checked'?received:condition==='mixed'?Number(values.get('verified')):0;
+    const damaged=target&&condition==='mixed'?Number(values.get('damaged')):0;
+    if(!Number.isSafeInteger(received)||received<1){setError('Enter how many units you are adding.');return;}
+    if(verified+damaged>received){setError('Checked and damaged units cannot be more than the quantity added.');return;}
     setError('');
-    setDraft({productId:String(values.get('product')),warehouseId:warehouse,batch:String(values.get('batch')),expiry:String(values.get('expiry')),received,verified,damaged,reason:String(values.get('reason'))});
+    const product=String(values.get('product'));
+    const fields={productId:product,warehouseId:target||shopStock,expiry:String(values.get('expiry')),received,verified,damaged,
+      batch:String(values.get('batch')||'').trim(),reason:String(values.get('reason')||'').trim()};
+    if(await save({...fields,receiptKey}))done(product,fields.warehouseId);
   }}>
     {error&&<AdminNotice error>{error}</AdminNotice>}
-    <fieldset disabled={busy||!!draft} hidden={!!draft}>
-      <label>Product<select name="product" defaultValue={productId??''} required><option value="">Choose a product</option>{data.products.filter(product=>!pending||product._id===productId).map(product=><option key={product._id} value={product._id}>{product.name}</option>)}</select></label>
-      <label>Quantity received<input name="received" type="number" min="1" max="1000000" defaultValue={pending?.quantity} readOnly={!!pending} required/></label>
-      {warehouses.length>0 ? <label>Warehouse<select name="warehouse" value={warehouse} required={!!pending} onChange={event=>setWarehouse(event.target.value)}><option value="">{pending?'Choose a warehouse':'Assign later'}</option>{warehouses.map(warehouse=><option key={warehouse.code} value={warehouse.code}>{warehouse.name}</option>)}</select></label> :
-        <p>No active warehouse is set up for {data.name}. Save this intake now and assign a warehouse later.</p>}
-      {warehouse&&<label>Condition<select value={condition} required onChange={event=>setCondition(event.target.value)}><option value="">Choose the condition</option><option value="checked">All units checked and suitable</option><option value="hold">Put all units on hold for inspection</option><option value="mixed">Some units need checking or are damaged</option></select></label>}
-      <label>Batch number<input name="batch" maxLength={100} defaultValue={pending?.batch} readOnly={!!pending} required/></label>
-      <label>Expiry date<input name="expiry" type="date" defaultValue={pending?.expiry} readOnly={!!pending} required/></label>
-      {warehouse&&condition==='mixed'&&<><label>Checked and suitable<input name="verified" type="number" min="0" defaultValue="0" required/></label><label>Damaged units<input name="damaged" type="number" min="0" defaultValue="0" required/></label></>}
-      {pending?<label>Receipt reference or reason<input name="reason" value={pending.reason} readOnly/></label>:<ReasonField label="Receipt reference or reason"/>}
+    <fieldset disabled={busy}>
+      {pending&&<p className="stock-form-hint">This stock was saved earlier without a location. Confirm it to make it available on the website.</p>}
+      <label>Product<select name="product" defaultValue={productId??''} required>{!productId&&<option value="">Choose a product</option>}{data.products.filter(product=>!pending||product._id===productId).map(product=><option key={product._id} value={product._id}>{product.name}</option>)}</select></label>
+      <label>Quantity to add<input name="received" type="number" inputMode="numeric" min="1" max="1000000" defaultValue={pending?.quantity} readOnly={!!pending} required/>
+        <small>{advanced&&warehouse?'Units become sellable once checked at this warehouse.':'These units can be bought on the website straight away.'}</small></label>
+      <label>Expiry date<input name="expiry" type="date" defaultValue={pending?.expiry} readOnly={!!pending} required/><small>As printed on the pack. Expired stock is never sold.</small></label>
+      <label><span>Batch number <span className="field-optional">(optional)</span></span><input name="batch" maxLength={100} defaultValue={pending?.batch} readOnly={!!pending}/></label>
+      <label><span>Note <span className="field-optional">(optional)</span></span><input name="reason" maxLength={500} placeholder="e.g. Delivery from supplier" defaultValue={pending?.reason} readOnly={!!pending}/></label>
+      {!pending&&warehouses.length>0&&<details className="stock-form-advanced" open={advanced} onToggle={event=>setAdvanced((event.currentTarget as HTMLDetailsElement).open)}>
+        <summary>Advanced: keep this stock at a warehouse</summary>
+        <label>Warehouse<select name="warehouse" value={warehouse} onChange={event=>setWarehouse(event.target.value)}><option value="">Shop stock (default)</option>{warehouses.map(row=><option key={row.code} value={row.code}>{row.name}</option>)}</select></label>
+        {warehouse&&<label>Condition<select value={condition} onChange={event=>setCondition(event.target.value)}><option value="checked">All units checked and suitable</option><option value="hold">Put all units on hold for inspection</option><option value="mixed">Some units need checking or are damaged</option></select></label>}
+        {warehouse&&condition==='mixed'&&<><label>Checked and suitable<input name="verified" type="number" min="0" defaultValue="0" required/></label><label>Damaged units<input name="damaged" type="number" min="0" defaultValue="0" required/></label></>}
+      </details>}
     </fieldset>
-    {draft&&<div className="country-confirm" role="status">
-      <h3>Confirm receipt of {draft.received} units</h3>
-      <p>{data.products.find(product=>product._id===draft.productId)?.name} · {warehouses.find(w=>w.code===draft.warehouseId)?.name} · Batch {draft.batch}</p>
-      <p>{draft.warehouseId?draft.verified+' checked for sale · '+(draft.received-draft.verified-draft.damaged)+' on hold · '+draft.damaged+' damaged':'Awaiting warehouse assignment. No units will become available for sale.'}</p>
-      {draft.verified>0&&<p>Checked units become available for orders only at a warehouse that can send them, with a current expiry and selling price.</p>}
-    </div>}
-    <div className="country-row-actions">{draft&&<button type="button" className="adm-button" disabled={busy} onClick={()=>setDraft(undefined)}>Edit receipt</button>}
-      <button className="adm-button-primary" disabled={busy}>{draft?'Confirm receipt':'Review receipt'}</button></div>
+    <div className="market-form-actions"><button className="adm-button-primary" disabled={busy}>{busy?'Saving…':pending?'Add to website stock':'Add stock'}</button></div>
   </form>;
 }
 
@@ -509,7 +513,8 @@ function WarehouseWorkspace({data,owner,canWarehouse,busy,mutate,record,open,can
       <div className="country-detail-stack">
         <section><h3>Address and team</h3><p>{focused.address||'Address details are unavailable for your role.'}</p>
           {focused.team&&<p>{focused.team}</p>}<p>{focused.active&&focused.dispatchEnabled!==false?'Can send orders':'Sending orders is disabled'} · {focused.active&&focused.returnsEnabled!==false?'Can receive returns':'Receiving returns is disabled'}</p>
-          {canWarehouse&&<button type="button" className="adm-button" onClick={()=>setForm(focused)}>Edit warehouse</button>}
+          {canWarehouse&&!focused.builtIn&&<button type="button" className="adm-button" onClick={()=>setForm(focused)}>Edit warehouse</button>}
+          {focused.builtIn&&<p className="stock-form-hint">Built-in stock location. Stock added without choosing a warehouse is kept here and sold on the website.</p>}
         </section>
         {data.stockVisible&&<section><h3>Stock at this warehouse</h3><ul className="country-entry-list">{data.products.flatMap(product=>(product.byWarehouse??[]).filter(location=>location.id===focused.code).map(location=><li key={product._id}>
           <div><strong>{product.name}</strong><small>{location.ready} ready · {location.held} held for orders · {location.onHand} on site</small></div><button type="button" className="adm-button" onClick={()=>open('Inventory',{productId:product._id,warehouseId:focused.code,section:'batches'})}>View batches</button>

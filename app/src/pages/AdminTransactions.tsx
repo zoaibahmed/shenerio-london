@@ -52,7 +52,7 @@ export default function AdminTransactions(props:Props) {
 function Transactions({market,testAvailable,record,listAllowed,marketChoices,canViewReturns,open,paymentOperations}:Props) {
   const endpoint='/admin/markets/'+market+'/transactions';
   const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(1);
-  const [filters,setFilters]=useState({status:'',from:record?.from??'',to:record?.to??'',dataset:'production',attention:record?.attention?'1':'',captured:record?.captured?'1':''});
+  const [filters,setFilters]=useState({status:'',from:record?.from??'',to:record?.to??'',dataset:testAvailable?'test':'production',attention:record?.attention?'1':'',captured:record?.captured?'1':''});
   const [selection,select]=useState(record?.orderId);
   const [refresh,reload]=useState(0);
   const [showFilters,toggleFilters]=useState(Boolean(record?.from||record?.to));
