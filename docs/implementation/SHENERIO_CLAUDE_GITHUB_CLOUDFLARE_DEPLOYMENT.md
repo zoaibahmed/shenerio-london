@@ -214,3 +214,18 @@ The owner's VPS agent deployed the test store with `deploy/vps/AGENT_PROMPT_nobl
 **Known exposure (owner's decision):** the MongoDB user password and the Gmail app password were pasted into a chat during setup. The owner chose to keep them for this test phase; they should be replaced before any production use. The four server secrets were regenerated on the server afterwards.
 
 **Still to do:** create the owner account, run the authenticated `smoke-test-store.mjs`, enter the Stripe Test keys and webhook, then run the online payment, refund, stock and role tests.
+
+## 11. Stock without a warehouse and Admin usability (commit 389b5ad)
+
+- **Built-in "Shop stock" location in each market.** Stock added without choosing a warehouse goes there and can be sold on the website straight away. The warehouse system is unchanged and remains an optional, advanced choice. The built-in location cannot be edited. Stock saved earlier without a location can be moved onto the website with **Add to website stock**.
+- **Admin changes:**
+  - simpler Add stock form, and a stock panel that shows the key numbers first;
+  - Orders gains **Delivered**, **Cancelled** and **All orders** tabs;
+  - in the test workspace, Returns and Payment Transactions show test records by default;
+  - clearer side panels.
+- **Verified locally** on a disposable MongoDB 8.0.17 replica set:
+  - the new `backend/test/simple-stock.cjs` passes the flow: add stock, website count, checkout hold, pack, courier booking, dispatch, delivery, return back to stock, refund;
+  - the Add stock and Add to website stock forms were used in the browser;
+  - the frontend passes type-check, lint, the 39 content tests and the build;
+  - the backend passes the build, lint and the 23 unit tests.
+- **Existing suites, older failures:** `test/markets.cjs` and `test/phase3-checkout.cjs` stop at steps written before the newer packing and tracking-URL rules. `phase3-checkout.cjs` failed at the same line on the code before this change. Both suites passed their stock, warehouse, checkout, payment-hold and refund steps.
