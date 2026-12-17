@@ -4,6 +4,8 @@ This guide puts the storefront, Admin and API on one VPS behind your domain, wit
 A web server (Caddy, or the **nginx already on the server**) serves the website, provides HTTPS and forwards `/api/v1/*` to the API on `127.0.0.1:4000`. Use **step 7A (nginx)** if nginx is already installed and must stay, otherwise **step 7 (Caddy)**.
 The test store is protected by a site-access login, so only your testers can open it. Live card charging stays off: the API refuses to start in test-store mode if any live approval is set.
 
+> **Shared server?** If other websites, Docker containers or apps already run on the VPS, follow `deploy/vps/AGENT_PROMPT_nobleadmin.md` instead of the plain steps below. It takes a before/after snapshot, installs a private Node.js 24 in `/opt/node24` (the system Node.js is not touched), makes no firewall, Docker or package-upgrade changes, only adds new nginx files and reloads nginx (never restarts it), limits the API's memory and CPU, and includes a one-line rollback.
+
 Tested target: Ubuntu 22.04/24.04, 1 GB RAM or more, root or sudo access. Commands are run as root unless shown otherwise.
 
 ## 1. Domain
