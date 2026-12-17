@@ -18,23 +18,25 @@ export class StoreSettingsService {
     return { value: defaults[section] as Settings[K], revision: 0 };
   }
 
-  async save(section: Section, body: unknown, actor: string) {
+  async save(section: Section, body: unknown, actor: string, patchKeys?: readonly string[]) {
     const input = fields(body, ['value', 'revision', 'reason', 'password']);
     const reason = line(input.reason, 'change reason', 500, true);
-    const value = parseSetting(section, input.value);
     const session = await this.db.startSession();
     try {
       let revision = 0;
+      let value!: Settings[Section];
       const updatedAt = new Date();
       await session.withTransaction(async () => {
         const current = await this.get(section, session);
         if (current.revision !== input.revision) throw new ConflictException('Someone updated this section. Reload it before saving.');
+        value = parseSetting(section, patchKeys ? { ...current.value, ...fields(input.value, patchKeys) } : input.value);
         if (section === 'checkout' && 'requireTerms' in value && value.requireTerms) {
           const published = await this.db.collection<any>('store_policies').findOne({ _id: 'terms' }, { session });
           if (!published) throw new BadRequestException('Publish the reviewed terms before requiring agreement at checkout.');
         }
         if (section === 'inventory' && 'locations' in value && 'locations' in current.value) {
-          const removed = current.value.locations.filter(previous=>!value.locations.some(next=>next.id===previous.id));
+          const locations=value.locations;
+          const removed = current.value.locations.filter(previous=>!locations.some(next=>next.id===previous.id));
           for(const location of removed) {
             const stock = await this.db.collection('products').findOne({['stockByLocation.'+location.id]:{$gt:0}},{session});
             if(stock)throw new ConflictException('Move the remaining stock out of '+location.name+' before removing it.');

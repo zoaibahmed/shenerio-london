@@ -8,7 +8,22 @@ const mongoose = require("mongoose"),
     throw Error(
       "Set INITIAL_ADMIN_EMAIL and a password of at least 16 characters in the local environment.",
     );
-  await mongoose.connect(process.env.MONGODB_URI, { dbName: "shenario" });
+  let dbName="shenario";
+  if(process.env.NODE_ENV==='production'){
+    const {assertProductionConfiguration,assertProductionRelease}=require('../dist/production-configuration.js');
+    assertProductionConfiguration(process.env);
+    assertProductionRelease(process.env);
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/\.(?:invalid|test|example|local)$/i.test(email)||Buffer.byteLength(password)>72)
+      throw Error('Production requires the approved owner email and a supported password.');
+    dbName='shenerio_production';
+  }else if(process.env.SHENERIO_CLIENT_REVIEW==="true"){
+    const {assertClientReviewConfiguration,clientReviewDatabase}=require("../dist/client-review.js");
+    assertClientReviewConfiguration(process.env);
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/\.(?:invalid|test|example|local)$/i.test(email)||Buffer.byteLength(password)>72)
+      throw Error("Client review requires the owner's actual email and a supported password.");
+    dbName=clientReviewDatabase;
+  }
+  await mongoose.connect(process.env.MONGODB_URI, { dbName });
   const users = mongoose.connection.collection("users");
   if (await users.findOne({ role: { $in: ["ADMIN", "SUPER_ADMIN"] } }))
     throw Error("Initial administrator already exists. Use staff management.");

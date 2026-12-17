@@ -29,9 +29,12 @@ const m = require("mongoose");
     const token = auth.body.access_token;
     const user = await m.connection.collection("users").findOne({ email });
     uid = String(user._id);
-    await m.connection
-      .collection("users")
-      .updateOne({ _id: user._id }, { $set: { role: "SUPER_ADMIN" } });
+    const ownerEmail = 'owner-' + email;
+    const owner = await m.connection.collection('users').insertOne({email:ownerEmail, role:'SUPER_ADMIN', password:await require('bcrypt').hash(password,12), name:'Synthetic support owner'});
+    ids.push(['users',String(owner.insertedId)]);
+    const staff = (await call('auth/login','POST',{email:ownerEmail,password})).body.access_token;
+    assert.ok(staff);
+    assert.equal((await call('auth/verify-access','POST',{password},staff)).status,201);
     let r = await call("contact", "POST", {
       name: "Synthetic QA",
       email,
@@ -61,7 +64,7 @@ const m = require("mongoose");
       "admin/chat/" + chat.id + "/messages",
       "POST",
       { message: "Synthetic staff reply" },
-      token,
+      staff,
     );
     r = await call("chat/" + chat.id, "GET", null, null, {
       "x-conversation-token": chat.token,
@@ -71,14 +74,14 @@ const m = require("mongoose");
       "admin/manage/media",
       "POST",
       { name: "Synthetic content test", status: "approved" },
-      token,
+      staff,
     );
     assert.equal(r.status, 400);
     r = await call(
       "admin/manage/media",
       "POST",
       { name: "Synthetic content test", status: "draft" },
-      token,
+      staff,
     );
     const mid = String(r.body.insertedId);
     ids.push(["media", mid]);

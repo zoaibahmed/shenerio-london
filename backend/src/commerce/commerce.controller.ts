@@ -12,20 +12,30 @@ import {
   UseGuards,
   ForbiddenException,
   BadRequestException,
+  NotFoundException,
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { MarketService, MarketProduct } from './market.service';
+import { marketCode } from './markets';
 import { CommerceService } from "./commerce.service";
 import { StoreSettingsService } from "./store-settings.service";
 @Controller()
 export class CommerceController {
-  constructor(private service: CommerceService) {}
-  @Get("products") list(@Query("q") q: string, @Query("page") page: string) {
-    return this.service.list("products", q, Number(page), {
+  constructor(private service: CommerceService, private readonly markets: MarketService) {}
+  @Get("products") async list(@Query("q") q: string, @Query("page") page: string, @Query("country") country = "GB") {
+    const code=marketCode(country);
+    const hidden=await this.markets.hiddenProducts(code);
+    const result = await this.service.list("products", q, Number(page), {
       status: "published",
+      ...(hidden.length?{_id:{$nin:hidden}}:{}),
     }, "newest", true);
+    return { ...result, items: await this.markets.publicProducts(code, result.items as unknown as MarketProduct[]) };
   }
-  @Get("products/:id") product(@Param("id") id: string) {
-    return this.service.product(id);
+  @Get("products/:id") async product(@Param("id") id: string, @Query("country") country = "GB") {
+    const product = await this.service.product(id);
+    const result=(await this.markets.publicProducts(marketCode(country), [product as unknown as MarketProduct]))[0];
+    if(!result.marketVisible)throw new NotFoundException('This product is unavailable in the selected market.');
+    return result;
   }
 }
 @ApiBearerAuth()
@@ -49,7 +59,7 @@ export class AdminController {
       ].includes(request.user.role)
     )
       throw new ForbiddenException();
-    return this.service.overview();
+    return this.service.overview(request.user.role === "SUPER_ADMIN");
   }
   @Get("products") async products(
     @Req() request: any,

@@ -9,6 +9,8 @@ import { MongooseModule } from "@nestjs/mongoose";
 
 import { AuthModule } from "./auth/auth.module";
 import { UsersModule } from "./users/users.module";
+import { assertClientReviewConfiguration, clientReviewDatabase, clientReviewEnabled } from "./client-review";
+import { assertProductionConfiguration, assertProductionRelease } from './production-configuration';
 
 @Module({
   imports: [
@@ -20,6 +22,11 @@ import { UsersModule } from "./users/users.module";
           throw new Error("MONGODB_URI is required");
         if (!env.JWT_SECRET || env.JWT_SECRET.length < 32)
           throw new Error("JWT_SECRET must have at least 32 characters");
+        if (env.GUEST_ORDER_SECRET && env.GUEST_ORDER_SECRET.length < 32)
+          throw new Error("GUEST_ORDER_SECRET must have at least 32 characters");
+        assertClientReviewConfiguration(env);
+        assertProductionConfiguration(env);
+        assertProductionRelease(env);
         return env;
       },
     }),
@@ -31,7 +38,7 @@ import { UsersModule } from "./users/users.module";
             "Configure MONGODB_URI with a MongoDB Atlas connection in the untracked backend environment.",
           );
         }
-        return { uri, dbName: "shenario", serverSelectionTimeoutMS: 10000 };
+        return { uri, dbName: clientReviewEnabled() ? clientReviewDatabase : process.env.NODE_ENV==='production'?'shenerio_production':'shenario', serverSelectionTimeoutMS: 10000 };
       },
     }),
     // Future feature modules will be added here

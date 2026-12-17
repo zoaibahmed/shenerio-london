@@ -61,7 +61,7 @@ export class PasswordRecoveryService {
         if (previous?.nextAllowedAt > now) return;
         await this.db.collection('password_reset_controls').updateOne({ key: control }, { $set: { nextAllowedAt: new Date(+now + 60000), expiresAt: new Date(+now + 3600000) } }, { upsert: true, session });
         const user = await this.db.collection('users').findOne({ email }, { session });
-        if (!user) return;
+        if (!user || user.role !== 'CUSTOMER') return;
         const userId = String(user._id), token = randomBytes(32).toString('hex'), minutes = this.minutes(), expiresAt = new Date(+now + minutes * 60000);
         await this.db.collection('password_resets').updateMany({ userId, used: false }, { $set: { used: true, invalidatedAt: now } }, { session });
         await this.db.collection('mail_outbox').updateMany({ to: email, type: 'password_reset', status: { $in: ['queued', 'retry', 'awaiting_provider'] } }, { $set: { status: 'cancelled' }, $unset: { token: '', payload: '' } }, { session });
@@ -82,7 +82,7 @@ export class PasswordRecoveryService {
     try {
       for (let i = 0; i < 10; i++) {
         const now = new Date();
-        const result = await this.db.collection('mail_outbox').findOneAndUpdate({ type: 'password_reset', payload: { $exists: true }, expiresAt: { $gt: now }, $or: [{ status: { $in: ['queued', 'retry'] }, nextAttemptAt: { $lte: now } }, { status: 'sending', lockUntil: { $lte: now } }] }, { $set: { status: 'sending', lockUntil: new Date(+now + 60000) }, $inc: { attempts: 1 } }, { returnDocument: 'after' });
+        const result = await this.db.collection('mail_outbox').findOneAndUpdate({ type: 'password_reset', payload: { $exists: true }, expiresAt: { $gt: now }, $or: [{ status: { $in: ['queued', 'retry'] }, nextAttemptAt: { $lte: now } }, { status: 'sending', lockUntil: { $lte: now } }] }, { $set: { status: 'sending', lockUntil: new Date(+now + 60000) }, $inc: { attempts: 1 } }, { returnDocument: 'after', includeResultMetadata: true });
         const job = result.value;
         if (!job) break;
         try {
@@ -109,10 +109,10 @@ export class PasswordRecoveryService {
     const passwordHash = await bcrypt.hash(password, 12), now = new Date(), session = await this.db.startSession();
     try {
       await session.withTransaction(async () => {
-        const record = await this.db.collection('password_resets').findOneAndUpdate({ tokenHash: hash(token), used: false, expiresAt: { $gt: new Date() } }, { $set: { used: true, usedAt: now } }, { session, returnDocument: 'after' });
+        const record = await this.db.collection('password_resets').findOneAndUpdate({ tokenHash: hash(token), used: false, expiresAt: { $gt: new Date() } }, { $set: { used: true, usedAt: now } }, { session, returnDocument: 'after', includeResultMetadata: true });
         if (!record.value) throw new BadRequestException('This reset link is invalid or expired. Please request a new one.');
         const userId = record.value.userId;
-        const updated = await this.db.collection('users').updateOne({ _id: new Types.ObjectId(userId) }, { $set: { password: passwordHash, passwordChangedAt: now } }, { session });
+        const updated = await this.db.collection('users').updateOne({ _id: new Types.ObjectId(userId), role: 'CUSTOMER' }, { $set: { password: passwordHash, passwordChangedAt: now } }, { session });
         if (!updated.matchedCount) throw new BadRequestException('This reset link is invalid or expired. Please request a new one.');
         await this.db.collection('sessions').deleteMany({ userId }, { session });
         await this.db.collection('staff_presence').deleteMany({ userId }, { session });

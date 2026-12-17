@@ -86,7 +86,7 @@ async function expect(path, method, body, token, status, cart) {
     const first = await bag(2);
     const quote = (body, cart) => expect('checkout/quote','POST',body,customer,201,cart);
     const cod = {country:'GB',postalCode:'SW1A 1AA',paymentMethod:'sandbox_cod'};
-    assert.equal((await quote({...cod,country:'BD'},first)).canPlace,false);
+    await expect('checkout/quote','POST',{...cod,country:'BD'},customer,400,first);
     assert.equal((await quote({...cod,postalCode:'AB1'},first)).canPlace,false);
     assert.equal((await quote({...cod,postalCode:'TN1 1AA'},first)).canPlace,false);
     const total = await quote(cod,first);

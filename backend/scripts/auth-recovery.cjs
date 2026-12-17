@@ -1,8 +1,14 @@
 require("dotenv").config();
 const m = require("mongoose"),
+  bcrypt = require("bcrypt"),
   nodemailer = require("nodemailer"),
   crypto = require("node:crypto");
 (async () => {
+  if (process.env.NODE_ENV === "production") {
+    const {assertProductionConfiguration,assertProductionRelease}=require("../dist/production-configuration");
+    assertProductionConfiguration(process.env);
+    assertProductionRelease(process.env);
+  }
   const email = process.env.RECOVERY_ADMIN_EMAIL;
   if (!email)
     throw Error("Set RECOVERY_ADMIN_EMAIL privately in the environment.");
@@ -32,7 +38,9 @@ const m = require("mongoose"),
     });
   await transport.verify();
   transport.close();
-  await m.connect(process.env.MONGODB_URI, { dbName: "shenario" });
+  const dbName = process.env.NODE_ENV === "production" ? "shenerio_production"
+    : process.env.SHENERIO_CLIENT_REVIEW === "true" ? "shenerio_client_review" : "shenario";
+  await m.connect(process.env.MONGODB_URI, { dbName });
   const user = await m.connection
     .collection("users")
     .findOne({
@@ -40,11 +48,22 @@ const m = require("mongoose"),
       role: { $in: ["SUPER_ADMIN", "ADMIN"] },
     });
   if (!user) throw Error("Authorised administrator not found.");
+  const replacementEmail = process.env.RECOVERY_ADMIN_NEW_EMAIL?.trim().toLowerCase();
+  const replacementPassword = process.env.RECOVERY_ADMIN_NEW_PASSWORD;
+  if (replacementEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replacementEmail)) throw Error("Provide a verified replacement email.");
+  if (replacementPassword && (replacementPassword.length < 16 || Buffer.byteLength(replacementPassword,"utf8") > 72)) throw Error("Provide a strong replacement password.");
+  const password = replacementPassword ? await bcrypt.hash(replacementPassword,12) : undefined;
+  const session = await m.startSession();
+  try { await session.withTransaction(async () => {
   const id = String(user._id),
     key = crypto
       .createHmac("sha256", process.env.OTP_SECRET || process.env.JWT_SECRET)
       .update("email:" + user.email)
       .digest("hex");
+  await m.connection.collection("users").updateOne({_id:user._id,role:user.role},{
+    $inc:{accessRevision:1},
+    ...(replacementEmail||password?{$set:{...(replacementEmail?{email:replacementEmail}:{}),...(password?{password,passwordChangedAt:new Date()}:{} )},$unset:{emailVerifiedAt:""}}:{}),
+  },{session});
   await m.connection
     .collection("otp_challenges")
     .updateMany(
@@ -52,11 +71,11 @@ const m = require("mongoose"),
         userId: id,
         status: { $in: ["sent", "pending", "locked", "delivery_failed"] },
       },
-      { $set: { status: "cancelled" } },
+      { $set: { status: "cancelled" }, $unset:{codeHash:""} }, {session},
     );
-  await m.connection.collection("otp_controls").deleteOne({ _id: key });
-  await m.connection.collection("sessions").deleteMany({ userId: id });
-  await m.connection.collection("staff_presence").deleteOne({ staffId: id });
+  await m.connection.collection("otp_controls").deleteOne({ _id: key },{session});
+  await m.connection.collection("sessions").deleteMany({ userId: id },{session});
+  await m.connection.collection("staff_presence").deleteOne({ staffId: id },{session});
   await m.connection
     .collection("auth_audit")
     .insertOne({
@@ -64,7 +83,8 @@ const m = require("mongoose"),
       actor: id,
       createdAt: new Date(),
       expiresAt: new Date(Date.now() + 30 * 86400000),
-    });
+    },{session});
+  }); } finally { await session.endSession(); }
   console.log(
     "SMTP connection verified; stale challenges and sessions revoked. Sign in through the website and complete a fresh email code. No OTP bypass was enabled.",
   );

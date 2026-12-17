@@ -1,8 +1,10 @@
+import { businessIdentity } from './markets';
 import { BadRequestException } from '@nestjs/common';
 
 export const sections = ['business', 'delivery', 'payment', 'checkout', 'inventory', 'tax', 'returns', 'notifications'] as const;
 export type Section = typeof sections[number];
-export const notificationEvents = ['placed', 'paymentConfirmed', 'dispatched', 'delivered', 'cancelled', 'refundCompleted'] as const;
+export const notificationEvents = ['placed', 'paymentConfirmed', 'dispatched', 'trackingUpdated', 'delivered', 'cancelled', 'returnUpdated', 'refundCompleted'] as const;
+export const bankSettingsCollection = 'market_bank_settings';
 export function fields(input: unknown, keys: readonly string[]): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
     Object.keys(input).some(key => !keys.includes(key))) throw new BadRequestException('Review the fields for this section.');
@@ -44,7 +46,7 @@ export function trackingLink(template: string, reference: string) {
   if (!template.includes('{tracking}')) throw new BadRequestException('Include {tracking} in the courier link.');
   try {
     const url = new URL(template.replaceAll('{tracking}', encodeURIComponent(reference)));
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+    if (url.protocol === 'https:' && !url.username && !url.password && !template.slice(8).split(/[/?#]/,1)[0].includes('{tracking}')) return url.href;
   } catch { /* Report a validation message below. */ }
   throw new BadRequestException('Enter a valid HTTPS courier link.');
 }
@@ -93,21 +95,36 @@ function delivery(input: unknown) {
   return { countries, services, couriers };
 }
 
+export function publicHttps(input: unknown) {
+  const value = line(input, 'public website URL', 500);
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port
+      && /\.[a-z]{2,}$/i.test(url.hostname) && !/\.(?:localhost|local|internal|test|invalid|example)$/i.test(url.hostname)) return url.href;
+  } catch { /* Return an actionable validation error below. */ }
+  throw new BadRequestException('Enter a public HTTPS website address.');
+}
+
 export const defaults = {
-  business: { legalName: '', address: '', supportEmail: '', termsDraft: '', privacyDraft: '' },
+  business: { ...businessIdentity, address: '', website: '', supportEmail: '', supportPhone: '', supportPublic:false, termsDraft: '', privacyDraft: '', shippingDraft: '' },
   delivery: { countries: [], services: [], couriers: [] },
   payment: { sandboxCard: true, codEnabled: false, countries: [], fee: 0, minimum: 0, maximum: null, defaultMethod: 'card', displayFirst:'card', bankInstructions: '' },
   checkout: { requirePhone: false, orderNotes: false, discounts: true, separateBilling: false, guestCheckout: false, accountCheckout: true, requireTerms:false },
   inventory: { lowStock: 5, locations: [] },
   tax: { vatStatus: 'unconfirmed', prices: 'unconfirmed', gbRateBasisPoints: null, shippingTax: 'unconfirmed', duties: '', invoiceDetails: '' },
   returns: { policyDraft: '', instructions: '', approvalReference: '' },
-  notifications: { events: [], replyTo: '' },
+  notifications: { events: [], replyTo: '', senderName: '', senderEmail: '' },
 };
 export type DeliverySettings = ReturnType<typeof delivery>;
 const parsers = {
   business(input: unknown) {
     const item = fields(input, Object.keys(defaults.business));
-    return { legalName: line(item.legalName, 'business name'), address: line(item.address, 'business address', 1500), supportEmail: email(item.supportEmail), termsDraft: line(item.termsDraft, 'terms', 12000), privacyDraft: line(item.privacyDraft, 'privacy policy', 12000) };
+    const supportEmail=businessEmail(item.supportEmail),supportPhone=line(item.supportPhone ?? '', 'support telephone', 40);
+    const supportPublic=toggle(item.supportPublic??false);
+    if(supportPhone&&!/^\+?[0-9 ().-]{7,40}$/.test(supportPhone))throw new BadRequestException('Enter a valid support telephone number.');
+    if(supportPublic&&!supportEmail&&!supportPhone)throw new BadRequestException('Add an approved email or phone number before showing customer support details.');
+    return { legalName: line(item.legalName, 'business name'), tradingName: line(item.tradingName ?? businessIdentity.tradingName, 'trading name'), companyNumber: line(item.companyNumber ?? businessIdentity.companyNumber, 'company number'), registrationCountry: line(item.registrationCountry ?? businessIdentity.registrationCountry, 'registration country'), address: line(item.address, 'business address', 1500), website: publicHttps(item.website ?? ''), supportEmail,supportPhone,supportPublic, termsDraft: line(item.termsDraft, 'terms', 12000), privacyDraft: line(item.privacyDraft, 'privacy policy', 12000), shippingDraft:line(item.shippingDraft??'', 'shipping policy',12000) };
   },
   delivery,
   payment(input: unknown) {
@@ -153,12 +170,12 @@ const parsers = {
   },
   notifications(input: unknown) {
     const item = fields(input, Object.keys(defaults.notifications));
-    return { events: [...new Set(list(item.events, 'notification events', event => choice(event, notificationEvents, 'notification event')))], replyTo: email(item.replyTo) };
+    return { events: [...new Set(list(item.events, 'notification events', event => choice(event, notificationEvents, 'notification event')))], replyTo: businessEmail(item.replyTo), senderName: line(item.senderName ?? '', 'sender display name', 120), senderEmail: businessEmail(item.senderEmail ?? '') };
   },
 };
-function email(input: unknown) {
+export function businessEmail(input: unknown) {
   const address = line(input, 'email address', 254);
-  if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new BadRequestException('Enter a valid email address.');
+  if (address && (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(address) || /\.(?:invalid|test|localhost)$/i.test(address))) throw new BadRequestException('Enter a valid business email address.');
   return address;
 }
 export type Settings = { [K in Section]: ReturnType<typeof parsers[K]> };

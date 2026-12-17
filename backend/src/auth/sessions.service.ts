@@ -2,60 +2,68 @@ import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/mongoose";
 import { Connection, ClientSession, Types } from "mongoose";
 import { randomBytes, createHash } from "crypto";
+import { isLocalOwnerRequest, LocalRequest } from "./local-owner-login";
 @Injectable()
 export class SessionsService {
+  private readonly localOwnerKey = randomBytes(32).toString("hex");
   constructor(@InjectConnection() private db: Connection) {}
-  static readonly administratorRoles = ["ADMIN", "SUPER_ADMIN"];
-  async createVerified(userId: string, session?: ClientSession) {
-    return this.create(userId, "email_otp", session);
+  async createVerified(userId: string, role: string, accessRevision: number, session?: ClientSession) {
+    return this.create(userId, role, accessRevision, "email_otp", 86400, session);
   }
-  async createAdministrator(userId: string) {
-    const user = await this.db.collection("users").findOne({
-      _id: new Types.ObjectId(userId),
-      role: { $in: SessionsService.administratorRoles },
-    });
-    if (!user) throw new UnauthorizedException();
-    return this.create(userId, "administrator_password");
+  async createLocalOwner(userId: string, accessRevision: number) {
+    return this.create(userId, "SUPER_ADMIN", accessRevision, "local_owner_password", 14400);
   }
-  private async create(userId: string, method: "email_otp" | "administrator_password", session?: ClientSession) {
+  private async create(userId: string, role: string, accessRevision: number, authenticationMethod: "email_otp" | "local_owner_password", lifetime: number, session?: ClientSession) {
     const token = randomBytes(32).toString("hex");
+    const otpVerified = authenticationMethod === "email_otp";
     await this.db.collection("sessions").insertOne(
       {
-        token: this.hash(token),
+        token: otpVerified ? this.hash(token) : this.localHash(token),
         userId,
-        otpVerified: method === "email_otp",
-        authenticationMethod: method,
-        expiresAt: new Date(Date.now() + 86400000),
+        roleAtIssue: role,
+        accessRevision,
+        otpVerified,
+        authenticationMethod,
+        expiresAt: new Date(Date.now() + lifetime * 1000),
         createdAt: new Date(),
       },
       { session },
+    );
+    if(role!=='CUSTOMER')await this.db.collection('users').updateOne(
+      {_id:new Types.ObjectId(userId)},{$set:{lastSignedInAt:new Date()}},{session},
     );
     return token;
   }
   hash(value: string) {
     return createHash("sha256").update(value).digest("hex");
   }
-  async validate(token: string) {
+  private localHash(token: string) {
+    return this.hash(this.localOwnerKey + ":" + token);
+  }
+  async validate(token: string, request?: LocalRequest) {
+    const hashes = isLocalOwnerRequest(request) ? [this.hash(token), this.localHash(token)] : [this.hash(token)];
     const session = await this.db
       .collection("sessions")
-      .findOne({ token: this.hash(token), expiresAt: { $gt: new Date() } });
-    let valid = session?.otpVerified === true;
-    if (session?.authenticationMethod === "administrator_password") {
-      valid = !!(await this.db.collection("users").findOne({
-        _id: new Types.ObjectId(session.userId),
-        role: { $in: SessionsService.administratorRoles },
-      }));
-    }
-    if (!session || !valid)
+      .findOne({ token: { $in: hashes }, expiresAt: { $gt: new Date() } });
+    const verified = session?.otpVerified === true && session.authenticationMethod === "email_otp";
+    const localOwner = hashes.length === 2 && session?.token === hashes[1] && session.authenticationMethod === "local_owner_password";
+    if (!session || (!verified && !localOwner))
       throw new UnauthorizedException(
         "Your session has expired. Please sign in again.",
       );
     return session;
   }
-  async revoke(token: string) {
+  async invalidateStaff(userId: string, session: ClientSession) {
+    await this.db.collection('users').updateOne({ _id: new Types.ObjectId(userId) }, { $inc: { accessRevision: 1 } }, { session });
+    await this.db.collection('sessions').deleteMany({ userId }, { session });
+    await this.db.collection('otp_challenges').updateMany({ userId, status: { $ne: 'used' } }, { $set: { status: 'cancelled' }, $unset: { codeHash: '' } }, { session });
+    await this.db.collection('staff_presence').deleteMany({ staffId: userId }, { session });
+  }
+  async revoke(token: string, request?: LocalRequest) {
+    const hashes = isLocalOwnerRequest(request) ? [this.hash(token), this.localHash(token)] : [this.hash(token)];
     const session = await this.db
       .collection("sessions")
-      .findOneAndDelete({ token: this.hash(token) });
+      .findOneAndDelete({ token: { $in: hashes } }, { includeResultMetadata: true });
     if (session.value?.userId)
       await this.db
         .collection("staff_presence")

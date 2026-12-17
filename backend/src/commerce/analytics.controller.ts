@@ -11,6 +11,7 @@ import { InjectConnection } from "@nestjs/mongoose";
 import { Connection } from "mongoose";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { ApiBearerAuth } from "@nestjs/swagger";
+import { netMerchandise } from './pricing';
 import { StoreSettingsService } from './store-settings.service';
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -62,34 +63,8 @@ export class AnalyticsController {
     const previousStart = new Date(+start - (+end - +start));
     const period = { createdAt: { $gte: start, $lte: end } },
       live = { sandbox: { $ne: true } },
-      paid = { ...live, paymentStatus: "paid" },
-      net = {
-        $subtract: [
-          {
-            $subtract: [
-              {
-                $ifNull: [
-                  "$subtotalPence",
-                  {
-                    $subtract: [
-                      "$totalPence",
-                      { $ifNull: ["$shippingPence", 0] },
-                    ],
-                  },
-                ],
-              },
-              { $ifNull: ["$discountPence", 0] },
-            ],
-          },
-          {
-            $cond: [
-              { $eq: ["$refundVerified", true] },
-              { $ifNull: ["$refundPence", 0] },
-              0,
-            ],
-          },
-        ],
-      };
+      paid = { ...live, currency: { $in: ["GBP", null] }, paymentStatus: "paid" },
+      net = netMerchandise;
     const dailyPipeline = (match: object) => [
       { $match: match },
       {

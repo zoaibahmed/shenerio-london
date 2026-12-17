@@ -26,16 +26,18 @@ const m = require("mongoose");
   }
   try {
     const auth = await request("auth/register", "POST", { email, password }),
-      token = auth.body.access_token,
+      customerToken = auth.body.access_token,
       user = await m.connection.collection("users").findOne({ email });
     uid = String(user._id);
     assert.equal(
-      (await request("admin/analytics", "GET", null, token)).status,
+      (await request("admin/analytics", "GET", null, customerToken)).status,
       403,
     );
     await m.connection
       .collection("users")
       .updateOne({ _id: user._id }, { $set: { role: "SUPER_ADMIN" } });
+    const token=(await request("auth/login","POST",{email,password})).body.access_token;
+    assert.ok(token);
     const prior=(await request("admin/analytics?days=30","GET",null,token)).body;
     const date = new Date(Date.now() - 86400000);
     await m.connection.collection("orders").insertMany([
@@ -125,16 +127,15 @@ const m = require("mongoose");
           viewport: { width: 1440, height: 1000 },
         }),
         page = await context.newPage();
+      const root = process.env.QA_FRONTEND_URL || "http://localhost:3000";
+      await context.addInitScript(access => sessionStorage.setItem('shenerio-session', access), token);
       await context.route('http://localhost:4000/api/v1/**',async route=>{try{await route.fulfill({response:await route.fetch({url:route.request().url().replace('http://localhost:4000/api/v1',verifiedAuth.base())})});}catch{await route.abort('aborted').catch(()=>{});}});
-      page.setDefaultNavigationTimeout(120000);
-      await page.goto("http://localhost:3000/#/admin", {
-        waitUntil: "networkidle",
-      });
-      await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByLabel("Password", { exact: true }).fill(password);
-      await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.goto(root + '/#/admin');
+      await page.getByRole('button',{name:'Global administration',exact:true}).click();
+      await page.getByRole('button',{name:'Analytics',exact:true}).click();
       await page.locator(".adm-chart svg").first().waitFor();
-      assert.ok(await page.getByText("\u00a380.00", { exact: true }).count());
+      const revenue = new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format((prior.salesPence+8000)/100);
+      assert.ok(await page.getByText(revenue, { exact: true }).count());
       console.log(
         "PASS paid-fixture chart rendering and backend-derived KPI in isolated QA",
       );

@@ -15,7 +15,15 @@ export class User {
   name?: string;
 
   @Prop({ type: String, default: "CUSTOMER" })
-  role!: "ADMIN" | "CUSTOMER";
+  role!: string;
+
+  _id!: unknown;
+
+  @Prop()
+  staffStatus?: 'invited' | 'active' | 'suspended' | 'recovery';
+
+  @Prop()
+  accessRevision?: number;
 
   @Prop()
   emailVerifiedAt?: Date;

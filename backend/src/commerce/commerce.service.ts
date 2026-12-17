@@ -54,6 +54,8 @@ export class CommerceService {
     await this.db
       .collection("orders")
       .createIndex({ customerId: 1, idempotencyKey: 1 }, { unique: true });
+    await this.db.collection('orders').createIndex({customerId:1,activeHostedCheckout:1},
+      {unique:true,partialFilterExpression:{activeHostedCheckout:true}});
     await this.db
       .collection("subscribers")
       .createIndex({ email: 1 }, { unique: true });
@@ -113,7 +115,7 @@ export class CommerceService {
       safe ||= process.env.NODE_ENV !== 'production' && image.startsWith(localUpload) && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(image);
       if (!safe || image.length > 2000) throw new BadRequestException('Use an HTTPS image link or an uploaded product photograph');
     }
-    if ((!id || details.pricePence !== undefined) && (!Number.isSafeInteger(details.pricePence) || Number(details.pricePence) < 0 || Number(details.pricePence) > 100000000)) throw new BadRequestException('Enter a valid price in whole pence');
+    if (details.pricePence !== undefined && (!Number.isSafeInteger(details.pricePence) || Number(details.pricePence) < 0 || Number(details.pricePence) > 100000000)) throw new BadRequestException('Enter a valid price in whole pence');
     if (details.status !== undefined && !['draft', 'published', 'archived'].includes(String(details.status))) throw new BadRequestException('Choose a valid publication state');
     if (details.weightGrams != null && (!Number.isSafeInteger(details.weightGrams) || Number(details.weightGrams) < 1 || Number(details.weightGrams) > 1000000)) throw new BadRequestException('Enter a packaged weight in whole grams.');
     const hasStock = details.stock !== undefined, stock = Number(details.stock), reason = String(details.stockReason || '').trim();
@@ -134,12 +136,15 @@ export class CommerceService {
         const delta = hasStock ? stock - Number(current?.stock || 0) : 0;
         if (current && delta && !reason) throw new BadRequestException('Add a reason for changing stock');
         if (current) {
-          saved = await this.productModel.findOneAndUpdate({ _id: current._id, deletedAt: { $exists: false } }, { $set: { ...details, ...(hasStock ? { stock } : {}), updatedAt: new Date() } }, { new: true, runValidators: true, session }).lean();
+          saved = await this.productModel.findOneAndUpdate({ _id: current._id, deletedAt: { $exists: false } }, { $set: { ...details, ...(hasStock ? { stock } : {}), updatedAt: new Date() } }, { returnDocument: 'after', runValidators: true, session }).lean();
         } else {
-          const records = await this.productModel.create([{ ...details, status: details.status || 'draft', stock: hasStock ? stock : 0, reserved: 0 }], { session });
+          const records = await this.productModel.create([{ pricePence:0, ...details, status: details.status || 'draft', stock: hasStock ? stock : 0, reserved: 0 }], { session });
           saved = records[0].toObject();
         }
         const productId = String(saved._id), now = new Date();
+        if (details.pricePence !== undefined && current?.pricePence !== details.pricePence) {
+          await this.db.collection('market_products').updateOne({ marketCode: 'GB', productId }, { $set: { price: details.pricePence } }, { upsert: true, session });
+        }
         if (delta) {
           await this.db.collection('inventory_events').insertOne({ productId, delta, actor, reason: reason || 'Opening stock entered with product creation', createdAt: now }, { session });
           await this.db.collection('audit_logs').insertOne({ action: 'stock_adjusted', kind: 'inventory', actor, recordId: productId, createdAt: now }, { session });
@@ -159,7 +164,8 @@ export class CommerceService {
         const product = await this.db.collection('products').findOne({ _id: this.id(id) }, { session });
         if (!product) throw new NotFoundException('Product not found');
         if (product.deletedAt) return;
-        if (Number(product.reserved || 0) > 0) throw new BadRequestException('This product has reserved stock. Resolve its reservations before deleting it.');
+        const localReservations = await this.db.collection('market_stock_lots').findOne({ productId: id, reserved: { $gt: 0 } }, { session });
+        if (Number(product.reserved || 0) > 0 || localReservations) throw new BadRequestException('This product has reserved stock. Resolve its reservations before deleting it.');
         const now = new Date();
         await this.db.collection('products').updateOne({ _id: product._id }, { $set: { status: 'archived', deletedAt: now, updatedAt: now } }, { session });
         await this.db.collection('audit_logs').insertOne({ action: 'product_deleted', kind: 'products', actor, recordId: id, createdAt: now }, { session });
@@ -199,7 +205,7 @@ export class CommerceService {
             $expr: { $gte: [{ $add: ["$stock", delta] }, { $max:[{ $ifNull: ["$reserved", 0] }, { $sum:{ $map:{input:{$objectToArray:{$ifNull:['$stockByLocation',{}]}},as:'location',in:'$$location.v'} } }] }] },
           },
           { $inc: { stock: delta, ...(['damaged','quarantine','expired'].includes(kind) ? { [kind]: -delta } : {}) }, $set:{updatedAt:new Date()} },
-          { returnDocument: "after", session },
+          { returnDocument: "after", session, includeResultMetadata: true },
         );
         result = update.value;
         if (!result)
@@ -317,7 +323,7 @@ export class CommerceService {
       return {status:'saved'};
     }finally{await session.endSession();}
   }
-  async overview() {
+  async overview(includeRevenue = false) {
     const {value: inventory} = await this.settings.get('inventory');
     return {
       orders: await this.db.collection("orders").countDocuments(),
@@ -330,16 +336,16 @@ export class CommerceService {
       enquiries: await this.db
         .collection("enquiries")
         .countDocuments({ status: "new" }),
-      paidRevenuePence:
+      ...(includeRevenue ? { currency: "GBP", paidRevenuePence:
         (
           await this.db
             .collection("orders")
             .aggregate([
-              { $match: { paymentStatus: "paid", sandbox: { $ne: true } } },
+              { $match: { paymentStatus: "paid", sandbox: { $ne: true }, currency: { $in: ["GBP", null] } } },
               { $group: { _id: null, total: { $sum: "$totalPence" } } },
             ])
             .toArray()
-        )[0]?.total ?? 0,
+        )[0]?.total ?? 0 } : {}),
       lowStockProducts: await this.db.collection("products").countDocuments({
         status: { $ne: "archived" },
         $expr: { $lte: [{ $subtract: ["$stock", { $ifNull:["$reserved",0] }] }, inventory.lowStock] },

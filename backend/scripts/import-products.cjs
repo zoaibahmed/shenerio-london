@@ -1,14 +1,11 @@
-require("dotenv").config();
-const m = require("mongoose");
-(async () => {
-  await m.connect(process.env.MONGODB_URI, { dbName: "shenario" });
+async function importProducts(connection) {
   for (const p of [
     {
       legacyId: "serum",
       slug: "lumiclear-target-serum",
       name: "Lumiclear Target Serum",
       sku: "SH-LUM-SERUM",
-      pricePence: 2600,
+      pricePence: 2490,
       image: "/assets/serum-main.jpeg",
     },
     {
@@ -16,11 +13,11 @@ const m = require("mongoose");
       slug: "lumiclear-radiance-cream",
       name: "Lumiclear Radiance Cream",
       sku: "SH-LUM-CREAM",
-      pricePence: 3600,
+      pricePence: 2990,
       image: "/assets/cream-main.jpeg",
     },
   ])
-    await m.connection
+    await connection
       .collection("products")
       .updateOne(
         { slug: p.slug },
@@ -35,10 +32,19 @@ const m = require("mongoose");
         },
         { upsert: true },
       );
-  console.log("Official products imported with zero stock.");
-})()
+}
+module.exports = { importProducts };
+if (require.main === module) {
+  require("dotenv").config();
+  const m = require("mongoose");
+  (async () => {
+    await m.connect(process.env.MONGODB_URI, { dbName: "shenario" });
+    await importProducts(m.connection);
+    console.log("Official products imported with zero stock.");
+  })()
   .catch(() => {
     console.error("Import failed");
     process.exitCode = 1;
   })
   .finally(() => m.disconnect());
+}

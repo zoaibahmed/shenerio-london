@@ -85,16 +85,21 @@ export class OtpService {
         "If these details can be verified, a code will be sent to the registered email address.",
     };
   }
+  private challengeKey(purpose: string, email: string, identified: boolean) {
+    return this.protected((!identified ? 'decoy:' : purpose === 'staff_step_up' ? 'step-up:' : 'email:') + email);
+  }
   async begin(
     userId: string | null,
     email: string,
     purpose: string,
     recipientId?: string,
+    accessRevision = 0,
+    stepUpSessionId?: Types.ObjectId,
   ) {
     this.mail.assertConfigured();
     const token = randomBytes(32).toString("hex"),
       code = String(randomInt(0, 1000000)).padStart(6, "0"),
-      key = this.protected((userId ? "email:" : "decoy:") + email),
+      key = this.challengeKey(purpose, email, Boolean(userId)),
       now = new Date(),
       session = await this.db.startSession();
     let record: any;
@@ -121,6 +126,8 @@ export class OtpService {
           recipientId: recipientId || userId,
           key,
           purpose,
+          accessRevision,
+          ...(stepUpSessionId ? {stepUpSessionId} : {}),
           codeHash: this.protected(hash(token) + ":" + code),
           maskedEmail: this.mask(email),
           attempts: 0,
@@ -150,7 +157,7 @@ export class OtpService {
       await session.endSession();
     }
     try {
-      await this.mail.send(email, code, this.minutes, token);
+      if (userId) await this.mail.send(email, code, this.minutes, token);
       await this.db
         .collection("otp_challenges")
         .updateOne(
@@ -251,8 +258,8 @@ export class OtpService {
     }
     try {
       if (
-        user &&
-        this.protected((record.userId ? "email:" : "decoy:") + user.email) ===
+        record.userId && user && (!user.staffStatus || user.staffStatus === "active") &&
+        this.challengeKey(record.purpose,user.email,Boolean(record.userId)) ===
           record.key
       )
         await this.mail.send(user.email, code, this.minutes, token);
@@ -274,7 +281,7 @@ export class OtpService {
       throw error;
     }
   }
-  async verify(token: string, code: string) {
+  async verify(token: string, code: string, bearer?: string) {
     if (
       typeof token !== "string" ||
       typeof code !== "string" ||
@@ -285,6 +292,7 @@ export class OtpService {
     const tokenHash = hash(token),
       session = await this.db.startSession();
     let result: any = null;
+    let failedActor: string | undefined;
     try {
       await session.withTransaction(async () => {
         result = null;
@@ -303,6 +311,7 @@ export class OtpService {
           .collection<any>("otp_controls")
           .findOne({ _id: record.key }, { session });
         if (control?.activeHash !== tokenHash) return;
+        failedActor = record.userId || undefined;
         const matches = timingSafeEqual(
           Buffer.from(record.codeHash, "hex"),
           Buffer.from(this.protected(tokenHash + ":" + code), "hex"),
@@ -324,8 +333,19 @@ export class OtpService {
         const user = await this.db
           .collection("users")
           .findOne({ _id: new Types.ObjectId(record.userId) }, { session });
-        if (!user || this.protected("email:" + user.email) !== record.key)
+        if (!user || user.staffStatus && user.staffStatus !== "active" || (user.role !== "CUSTOMER" && (!["login","staff_step_up"].includes(record.purpose) || record.accessRevision !== (user.accessRevision ?? 0))) || this.challengeKey(record.purpose,user.email,true) !== record.key)
           return;
+        const unlocking = record.purpose === 'staff_step_up';
+        if (unlocking) {
+          if (!bearer || !record.stepUpSessionId) return;
+          const until = new Date(+now + 5 * 60000);
+          const verified = await this.db.collection('sessions').updateOne({
+            _id:record.stepUpSessionId, token:hash(bearer), userId:record.userId, roleAtIssue:user.role, accessRevision:user.accessRevision ?? 0,
+            otpVerified:true, authenticationMethod:'email_otp', expiresAt:{ $gt:now },
+          }, { $set:{sensitiveUntil:until} }, {session});
+          if (!verified.matchedCount) return;
+          result = { sensitiveUntil:until };
+        }
         await this.db.collection("otp_challenges").updateOne(
           { tokenHash },
           {
@@ -341,16 +361,18 @@ export class OtpService {
             { $set: { emailVerifiedAt: now } },
             { session },
           );
-        result = {
+        if (!unlocking) result = {
           access_token: await this.sessions.createVerified(
             record.userId,
+            user.role,
+            user.accessRevision ?? 0,
             session,
           ),
           expires_in: 86400,
         };
         await this.db.collection("auth_audit").insertOne(
           {
-            action: "otp_verified",
+            action: unlocking ? "sensitive_access_otp_verified" : "otp_verified",
             actor: record.userId,
             createdAt: now,
             expiresAt: new Date(+now + 30 * 86400000),
@@ -362,7 +384,7 @@ export class OtpService {
       await session.endSession();
     }
     if (!result) {
-      await this.audit("otp_verification_rejected");
+      await this.audit("otp_verification_rejected", failedActor);
       throw invalid();
     }
     return result;

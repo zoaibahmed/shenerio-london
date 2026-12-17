@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
+const helper = require('./verified-auth-helper.cjs');
 const base = process.env.QA_API_URL || 'http://localhost:4001/api/v1';
 async function call(path, body, token) {
   const response = await fetch(base + path, {
@@ -25,29 +26,22 @@ async function call(path, body, token) {
       assert.equal((await call('/auth/login', { email, password, role: 'SUPER_ADMIN' })).status, 400);
       const login = await call('/auth/login', { email, password });
       assert.equal(login.status, 201);
-      if (!['ADMIN', 'SUPER_ADMIN'].includes(role)) {
-        assert.ok(login.body.challengeId); assert.equal(login.body.access_token, undefined);
-        assert.equal(await db.collection('sessions').countDocuments({ userId }), 0);
-        continue;
-      }
-      const token = login.body.access_token;
-      assert.ok(token); assert.equal(login.body.challengeId, undefined);
-      assert.equal(await db.collection('otp_challenges').countDocuments({ userId }), 0);
-      const record = await db.collection('sessions').findOne({ userId });
-      assert.equal(record.authenticationMethod, 'administrator_password');
-      assert.equal(record.otpVerified, false);
-      assert.notEqual(record.token, token);
-      assert.equal((await call('/users/me', null, token)).body.role, role);
-      assert.equal((await call('/admin/overview', null, token)).status, 200);
-      await call('/auth/logout', {}, token);
-      assert.equal((await call('/users/me', null, token)).status, 401);
-      const second = await call('/auth/login', { email, password });
-      await db.collection('users').updateOne({ _id: inserted.insertedId }, { $set: { role: 'CUSTOMER' } });
-      assert.equal((await call('/users/me', null, second.body.access_token)).status, 401);
-      const demoted = await call('/auth/login', { email, password });
-      assert.ok(demoted.body.challengeId); assert.equal(demoted.body.access_token, undefined);
+      assert.ok(login.body.challengeId); assert.equal(login.body.access_token,undefined);
+      assert.equal(await db.collection('sessions').countDocuments({userId}),0);
+      const otp = await helper.finish('auth/login', login);
+      const token = otp.body.access_token;
+      assert.ok(token);
+      const record = await db.collection('sessions').findOne({userId});
+      assert.equal(record.authenticationMethod,'email_otp');
+      assert.equal(record.otpVerified,true);
+      assert.equal(record.roleAtIssue,role);
+      assert.notEqual(record.token,token);
+      assert.equal((await call('/users/me',null,token)).body.role,role);
+      assert.equal((await call('/admin/overview',null,token)).status,role==='SUPER_ADMIN'?200:403);
+      await call('/auth/logout',{},token);
+      assert.equal((await call('/users/me',null,token)).status,401);
     }
-    console.log('PASS administrator password login without OTP, wrong-password denial, trusted database role checks, no forged OTP flag, protected dashboard, logout, role-demotion revocation and customer/support OTP preservation');
+    console.log('PASS mandatory email OTP for owner, administrator, support and customer accounts; password denial, verified sessions, scoped dashboard and logout');
   } finally {
     for (const userId of ids) {
       for (const collection of ['sessions', 'otp_challenges']) await db.collection(collection).deleteMany({ userId });

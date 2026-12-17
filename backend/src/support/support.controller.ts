@@ -21,6 +21,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { OwnerConfirmation } from "../auth/owner-confirmation.service";
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
+type ChatMessages = {unread:boolean;messages:{sender:'customer'|'staff';text:string;at:Date;staffId?:string}[]};
 function text(value: unknown, max = 2000) {
   if (typeof value !== "string" || !value.trim() || value.length > max)
     throw new BadRequestException("Complete the required fields");
@@ -39,6 +40,7 @@ export class SupportController {
       name,
       email,
       message,
+      ...(body.marketCode === "GB" || body.marketCode === "BD" ? { marketCode: body.marketCode } : {}),
       subject:
         typeof body.subject === "string" ? body.subject.slice(0, 200) : "",
       order: typeof body.order === "string" ? body.order.slice(0, 100) : "",
@@ -137,7 +139,7 @@ export class SupportController {
     @Body() body: { message: string },
   ) {
     await this.conversation(id, token);
-    await this.db.collection("conversations").updateOne(
+    await this.db.collection<ChatMessages>("conversations").updateOne(
       { _id: new Types.ObjectId(id) },
       {
         $set: { unread: true },
@@ -236,7 +238,7 @@ export class SupportController {
     )
       throw new ForbiddenException();
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException();
-    await this.db.collection("conversations").updateOne(
+    await this.db.collection<ChatMessages>("conversations").updateOne(
       { _id: new Types.ObjectId(id) },
       {
         $set: { unread: false },

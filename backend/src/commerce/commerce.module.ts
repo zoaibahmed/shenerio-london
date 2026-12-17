@@ -8,7 +8,8 @@ import { AnalyticsController } from "./analytics.controller";
 import { CustomerAssetsController } from "./customer-assets.controller";
 import { MongooseModule } from "@nestjs/mongoose";
 import { ProductSchema } from "./product.schema";
-import { SandboxPaymentAdapter } from "./payments.service";
+import { ProviderPaymentEvents, SandboxPaymentAdapter } from "./payments.service";
+import { PaymentEventsController } from './payment-events.controller';
 import { UploadsController } from "./uploads.controller";
 import {
   ManagementController,
@@ -25,6 +26,15 @@ import { ReturnsController } from './returns.controller';
 import { OrderNotifications } from './order-notifications.service';
 import { CheckoutAccessGuard } from './checkout-access.guard';
 import { StorePolicyController } from './store-policy.controller';
+import { MarketController } from './market.controller';
+import { MarketService } from './market.service';
+import { StripeSettings } from './stripe-settings.service';
+import { StripeSettingsController } from './stripe-settings.controller';
+import { VERIFIED_PAYMENT_PROVIDERS } from './payments.service';
+import { FinanceController } from './finance.controller';
+import { FinanceService } from './finance.service';
+import { Sslcommerz } from './sslcommerz.service';
+import { SslcommerzController } from './sslcommerz.controller';
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: "Product", schema: ProductSchema }]),
@@ -46,7 +56,15 @@ import { StorePolicyController } from './store-policy.controller';
     StoreSettingsController,
     ReturnsController,
     StorePolicyController,
+    MarketController,
+    PaymentEventsController,
+    StripeSettingsController,
+    SslcommerzController,
+    FinanceController,
   ],
-  providers: [CommerceService, SandboxPaymentAdapter, BagService, OrderManagementService, CheckoutPolicyService, StoreSettingsService, OrderNotifications, CheckoutAccessGuard],
+  providers: [CommerceService, SandboxPaymentAdapter, ProviderPaymentEvents, BagService, OrderManagementService, CheckoutPolicyService, StoreSettingsService, OrderNotifications, CheckoutAccessGuard, MarketService,
+    FinanceService,StripeSettings,Sslcommerz,{provide:VERIFIED_PAYMENT_PROVIDERS,
+      useFactory:(stripe:StripeSettings,sslcommerz:Sslcommerz)=>[stripe.provider(),stripe.provider('test'),sslcommerz.testProvider()],
+      inject:[StripeSettings,Sslcommerz]}],
 })
 export class CommerceModule {}

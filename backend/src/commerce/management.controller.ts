@@ -32,6 +32,16 @@ export class PublishedContentController {
     if (!collections.includes(kind) || kind === "settings")
       throw new BadRequestException();
     const now = new Date();
+    if(kind==='announcements'){
+      const messages=this.db.collection('announcements');
+      const [managed,items]=await Promise.all([
+        messages.findOne({status:{$in:['approved','archived']}},{projection:{_id:1}}),
+        messages.find({status:'approved',text:{$type:'string',$ne:''},$and:[
+          {$or:[{startsAt:null},{startsAt:{$lte:now}}]},{$or:[{endsAt:null},{endsAt:{$gt:now}}]},
+        ]},{projection:{name:1,text:1,url:1}}).sort({position:1,_id:1}).limit(25).toArray(),
+      ]);
+      return {managed:Boolean(managed),items};
+    }
     return {
       items: await this.db
         .collection(kind)
@@ -40,7 +50,7 @@ export class PublishedContentController {
             status: "approved",
             consentWithdrawnAt: {$exists: false},
             ...(kind === "promotions"
-              ? { startsAt: { $lte: now }, endsAt: { $gte: now } }
+              ? { startsAt: { $lte: now }, endsAt: { $gte: now }, marketCode: { $exists:false } }
               : {}),
           },
           {
@@ -198,7 +208,7 @@ export class ManagementController {
     )
       throw new BadRequestException();
     const n = Math.max(1, Math.min(100000, Math.floor(Number(page) || 1)));
-    const baseFilter: any = kind === "users" ? { role: "CUSTOMER" } : {};
+    const baseFilter: any = kind === 'users' ? {role:'CUSTOMER'} : kind === 'promotions' ? {marketCode:{$exists:false}} : {};
     const filter: any = { ...baseFilter };
     if ((search !== undefined && typeof search !== 'string') || (status !== undefined && typeof status !== 'string') || (area !== undefined && typeof area !== 'string')) throw new BadRequestException('Use one search and status value.');
     if(status)filter.status=String(status).slice(0,50);
@@ -329,9 +339,13 @@ export class ManagementController {
     const existing = id
       ? await this.db.collection(kind).findOne({ _id: new Types.ObjectId(id) })
       : null;
+    if (kind === 'promotions' && existing?.marketCode) throw new ForbiddenException('Review local promotions through their market workspace.');
     const merged = { ...existing, ...body };
     if(['reviews','media','comparisons'].includes(kind)&&merged.status==='approved'&&merged.consentWithdrawnAt)throw new BadRequestException('The customer withdrew publication permission. New consent is required.');
-    if (kind === 'promotions' && merged.startsAt && merged.endsAt && +new Date(merged.endsAt) <= +new Date(merged.startsAt)) throw new BadRequestException('Choose an end date after the start date.');
+    if (['promotions','announcements'].includes(kind) && merged.startsAt && merged.endsAt && +new Date(merged.endsAt) <= +new Date(merged.startsAt)) throw new BadRequestException('Choose an end date after the start date.');
+    if(kind==='announcements'&&merged.status==='approved'&&
+      (typeof merged.name!=='string'||!merged.name.trim()||typeof merged.text!=='string'||!merged.text.trim()||merged.text.length>180))
+      throw new BadRequestException('Enter an announcement name and up to 180 characters of approved text.');
     for (const key of [
       "url",
       "image",
@@ -379,6 +393,7 @@ export class ManagementController {
       throw new BadRequestException(
         "Payment must be confirmed before fulfilment",
       );
+    if (kind === "orders" && existing?.stockDisposition !== undefined) throw new BadRequestException("Manage reserved orders from the Orders workspace.");
     if (kind === "orders" && body.status === "cancelled") {
       if (existing?.sandbox !== true)
         throw new BadRequestException(
@@ -393,7 +408,7 @@ export class ManagementController {
               status: { $in: ["pending", "processing"] },
             },
             { $set: { status: "cancelled", cancelledAt: new Date() } },
-            { session, returnDocument: "before" },
+            { session, returnDocument: "before", includeResultMetadata: true },
           );
           if (!result.value) {
             const current = await this.db

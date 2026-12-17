@@ -7,6 +7,8 @@ import {
 import { InjectConnection } from "@nestjs/mongoose";
 import { Connection, ClientSession, Types } from "mongoose";
 import { randomBytes, createHash } from "node:crypto";
+import { MarketService, MarketProduct } from './market.service';
+import { Market, markets } from './markets';
 import { SessionsService } from "../auth/sessions.service";
 const hash = (token: string) =>
   createHash("sha256").update(token).digest("hex");
@@ -16,6 +18,7 @@ export class BagService {
   constructor(
     @InjectConnection() private db: Connection,
     private sessions: SessionsService,
+    private markets: MarketService,
   ) {}
   async onModuleInit() {
     await this.db
@@ -87,8 +90,8 @@ export class BagService {
           lines: cart.lines as Line[],
         };
   }
-  async get(token: string, authorization?: string) {
-    const { lines } = await this.resolve(token, authorization);
+  async get(token: string, authorization?: string, country: Market = "GB", session?: ClientSession) {
+    const { lines } = await this.resolve(token, authorization, session);
     const products = await this.db
       .collection("products")
       .find({
@@ -98,27 +101,30 @@ export class BagService {
             .map((l) => new Types.ObjectId(l.productId)),
         },
         status: "published",
-      })
+        deletedAt: { $exists: false },
+      }, { session })
       .toArray();
+    const catalogue = await this.markets.publicProducts(country, products as unknown as MarketProduct[], session);
     const result = lines.map((line) => {
-      const product = products.find((p) => String(p._id) === line.productId);
+      const product = catalogue.find((p) => String(p._id) === line.productId);
       return {
         ...line,
-        name: product?.name || "Unavailable product",
-        pricePence: product?.pricePence || 0,
-        weightGrams: product?.weightGrams,
+        name: (products.find(p => String(p._id) === line.productId)?.name as string) || "Unavailable product",
+        pricePence: product?.pricePence ?? null,
+        weightGrams: products.find(p => String(p._id) === line.productId)?.weightGrams,
         available: product
           ? Math.max(0, product.stock - (product.reserved || 0))
           : 0,
-        unavailable: !product,
+        unavailable: !product || product.pricePence === null,
       };
     });
     return {
       lines: result,
-      subtotalPence: result.reduce((n, l) => n + l.qty * l.pricePence, 0),
+      currency: markets[country].currency,
+      subtotalPence: result.some(line => line.pricePence === null) ? null : result.reduce((n, l) => n + l.qty * (l.pricePence ?? 0), 0),
     };
   }
-  async claim(token: string, customerId: string, authorization: string) {
+  async claim(token: string, customerId: string, authorization: string, country: Market = "GB") {
     const session = await this.db.startSession();
     try {
       await session.withTransaction(async () => {
@@ -182,7 +188,7 @@ export class BagService {
             { session },
           );
       });
-      return this.get(token, authorization);
+      return this.get(token, authorization, country);
     } finally {
       await session.endSession();
     }
@@ -191,6 +197,7 @@ export class BagService {
     token: string,
     body: { productId: string; qty: number; mode?: string },
     authorization?: string,
+    country: Market = "GB",
   ) {
     if (
       !Types.ObjectId.isValid(body.productId) ||
@@ -215,7 +222,8 @@ export class BagService {
               { _id: new Types.ObjectId(body.productId), status: "published" },
               { session },
             );
-          if (!product || product.stock - (product.reserved || 0) < qty)
+          const [local] = product ? await this.markets.publicProducts(country, [product as unknown as MarketProduct], session) : [];
+          if (qty > current && (!local || local.pricePence === null || local.stock - local.reserved < qty))
             throw new BadRequestException(
               "This quantity is currently unavailable. Please choose fewer items or return later.",
             );
@@ -230,7 +238,7 @@ export class BagService {
             { session },
           );
       });
-      return this.get(token, authorization);
+      return this.get(token, authorization, country);
     } finally {
       await session.endSession();
     }

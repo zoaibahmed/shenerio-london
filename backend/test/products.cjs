@@ -23,11 +23,12 @@ const m = require("mongoose");
     return verifiedAuth.finish(path,{ status: r.status, body: await r.json() });
   };
   try {
-    const auth = await call("auth/register", "POST", { email, password });
-    const token = auth.body.access_token;
+    await call("auth/register", "POST", { email, password });
     await m.connection
       .collection("users")
-      .updateOne({ email }, { $set: { role: "ADMIN" } });
+      .updateOne({ email }, { $set: { role: "SUPER_ADMIN" } });
+    const token = (await call("auth/login","POST",{email,password})).body.access_token;
+    assert.ok(token);
     let result = await call(
       "admin/products",
       "POST",

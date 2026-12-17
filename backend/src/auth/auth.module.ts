@@ -1,5 +1,6 @@
 import { OtpService } from "./otp.service";
 import { VerificationMailService } from "./verification-mail.service";
+import { StaffInvitations } from './staff-invitations.service';
 import { Global, Module } from "@nestjs/common";
 import { UsersModule } from "../users/users.module";
 import { AuthService } from "./auth.service";
@@ -13,8 +14,8 @@ import { OwnerConfirmation } from "./owner-confirmation.service";
 @Global()
 @Module({
   imports: [UsersModule],
-  providers: [AuthService, SessionsService, JwtAuthGuard, OtpService, VerificationMailService, PasswordRecoveryService, OwnerConfirmation],
+  providers: [AuthService, SessionsService, JwtAuthGuard, OtpService, VerificationMailService, PasswordRecoveryService, OwnerConfirmation, StaffInvitations],
   controllers: [AuthController, RecoveryController, StaffController],
-  exports: [AuthService, SessionsService, JwtAuthGuard, UsersModule, OtpService, OwnerConfirmation],
+  exports: [AuthService, SessionsService, JwtAuthGuard, UsersModule, OtpService, OwnerConfirmation, VerificationMailService],
 })
 export class AuthModule {}

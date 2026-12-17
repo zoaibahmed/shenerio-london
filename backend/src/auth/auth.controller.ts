@@ -5,11 +5,20 @@ import {
   Body,
   UnauthorizedException,
   Headers,
+  Req,
+  Res,
+  UseGuards,
 } from "@nestjs/common";
+import { StaffInvitations } from './staff-invitations.service';
+import { OwnerConfirmation, StaffActor } from './owner-confirmation.service';
+import { JwtAuthGuard } from './jwt-auth.guard';
 import { SessionsService } from "./sessions.service";
 import { AuthService } from "./auth.service";
 import { AuthRegisterDto } from "./dto/auth-register.dto";
 import { AuthLoginDto } from "./dto/auth-login.dto";
+import { LocalRequest } from "./local-owner-login";
+import type { Response } from 'express';
+import { clearBrowserSession, cookieSessions, issueBrowserSession } from './browser-session';
 
 @Controller("auth")
 export class AuthController {
@@ -17,6 +26,8 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly sessions: SessionsService,
     private readonly otp: OtpService,
+    private readonly invites: StaffInvitations,
+    private readonly confirmation: OwnerConfirmation,
   ) {}
 
   @Post("register")
@@ -26,25 +37,40 @@ export class AuthController {
   }
 
   @Post("login")
-  async login(@Body() dto: AuthLoginDto) {
+  async login(@Body() dto: AuthLoginDto, @Req() request: LocalRequest) {
     const { email, password } = dto;
     const user = await this.authService.validateUser(email, password);
     if (!user) {
       throw new UnauthorizedException("Invalid credentials");
     }
-    return this.authService.login(user);
+    return this.authService.login(user, request);
   }
-  @Post("otp/verify") verify(
+  @Post("otp/verify") async verify(
     @Body() body: { challengeId: string; code: string },
+    @Headers("authorization") authorization?: string,
+    @Res({passthrough:true}) response?:Response,
   ) {
-    return this.otp.verify(body.challengeId, body.code);
+    const result=await this.otp.verify(body?.challengeId, body?.code, authorization?.match(/^Bearer (.+)$/)?.[1]);
+    if(cookieSessions()&&response&&typeof result.access_token==='string') {
+      issueBrowserSession(response,result.access_token,result.expires_in);
+      return {signed_in:true,expires_in:result.expires_in};
+    }
+    return result;
   }
   @Post("otp/resend") resend(@Body() body: { challengeId: string }) {
     return this.otp.resend(body.challengeId);
   }
-  @Post("logout") async logout(@Headers("authorization") header: string) {
+  @Post('staff-invitation/accept') accept(@Body() body: { token?: unknown; password?: unknown }) {
+    return this.invites.accept(body?.token, body?.password);
+  }
+  @Post('verify-access') @UseGuards(JwtAuthGuard)
+  unlock(@Req() req: { user: StaffActor }, @Body('password') password: unknown) {
+    return this.confirmation.unlock(req.user, password);
+  }
+  @Post("logout") async logout(@Headers("authorization") header: string, @Req() request: LocalRequest,@Res({passthrough:true}) response?:Response) {
     const token = header?.match(/^Bearer (.+)$/)?.[1];
-    if (token) await this.sessions.revoke(token);
+    if (token) await this.sessions.revoke(token, request);
+    if(cookieSessions()&&response)clearBrowserSession(response);
     return { status: "signed_out" };
   }
 }

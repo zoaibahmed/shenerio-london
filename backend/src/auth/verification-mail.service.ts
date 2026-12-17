@@ -5,6 +5,7 @@ import nodemailer from "nodemailer";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { clientReviewMailAllowed } from "../client-review";
 
 @Injectable()
 export class VerificationMailService {
@@ -17,6 +18,7 @@ export class VerificationMailService {
     );
   }
   assertConfigured() {
+    if(!clientReviewMailAllowed())throw new ServiceUnavailableException('Email delivery is awaiting approval for client review.');
     if (process.env.OTP_MAIL_TRANSPORT === "isolated-test") {
       if (!this.isolated())
         throw new ServiceUnavailableException(
@@ -59,6 +61,14 @@ export class VerificationMailService {
       text:`SHENERIO LONDON\n\nReset your password using this secure link:\n${url}\n\nThis link expires in ${minutes} minutes and can be used once. Use only the most recent reset email. If you did not request this, ignore this email. Your password has not changed.\n\nAdvanced skincare. Refined by design.`,
       html:`<div style="background:#fbf8f2;padding:40px 20px;color:#332d27;font-family:Arial,sans-serif"><div style="max-width:480px;margin:auto"><p style="font-family:Georgia,serif;font-size:28px;letter-spacing:5px">SHENERIO</p><p style="font-size:10px;letter-spacing:4px">LONDON</p><h1 style="font-family:Georgia,serif;font-size:29px;font-weight:400;margin-top:42px">A fresh start.</h1><p style="font-size:15px;line-height:1.8">Choose a new password using your secure link.</p><p style="margin:30px 0"><a href="${safe}" style="display:inline-block;background:#38302a;color:#fff;text-decoration:none;padding:16px 24px;border-radius:9px">Reset your password</a></p><p style="font-size:13px;line-height:1.8">This link expires in ${minutes} minutes and can be used once. Use only the most recent reset email. If you did not request this, ignore this email. Your password has not changed.</p><p style="font-size:11px;margin-top:35px">Advanced skincare. Refined by design.</p></div></div>`
     },deliveryId);
+  }
+  async sendStaffInvitation(email: string, url: string, hours: number, deliveryId: string) {
+    const safe = url.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+    return this.deliver(email, {
+      subject: 'Set up your SHENERIO staff account',
+      text: 'An owner has requested staff access for this address. Choose your password using this one-time link within ' + hours + ' hours:\n' + url + '\n\nThe next sign-in requires an email verification code. If you weren’t expecting this email, contact your store owner.',
+      html: '<div lang="en" style="max-width:480px;margin:auto;background:#fbf8f2;padding:32px;color:#332d27;font:16px/1.6 Arial,sans-serif"><h1 style="font:28px Georgia,serif">Set up your SHENERIO staff account</h1><p>An owner has requested staff access for this address. The link expires in ' + hours + ' hours and can be used once.</p><p><a style="display:inline-block;background:#38272e;color:white;padding:12px 20px;border-radius:8px" href="' + safe + '">Choose your password</a></p><p>Your next sign-in also requires an email verification code. If you weren’t expecting this email, contact your store owner.</p></div>',
+    }, deliveryId);
   }
   async deliver(email:string,content:{subject:string;text:string;html:string},challenge:string){
     this.assertConfigured();

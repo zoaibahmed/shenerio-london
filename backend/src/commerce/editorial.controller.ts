@@ -2,7 +2,7 @@ import {Controller,Get,Put,Post,Param,Body,Req,UseGuards,BadRequestException,For
 import {InjectConnection} from '@nestjs/mongoose';
 import {Connection} from 'mongoose';
 import {JwtAuthGuard} from '../auth/jwt-auth.guard';
-const keys=['our-story','our-future','founders-letter','formulation-note','newsletter-home','newsletter-popup','ingredient-atlas'];
+const keys=['our-story','our-future','founders-letter','formulation-note','newsletter-home','newsletter-popup','ingredient-atlas','homepage-campaign','footer'];
 function checkKey(key:string){if(!keys.includes(key))throw new NotFoundException('Unknown editorial chapter');}
 function content(value:any,key:string){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['key','title','subtitle','intro','sections','images'].includes(k)))throw new BadRequestException('Use the editorial content fields.');
@@ -11,8 +11,17 @@ function content(value:any,key:string){
  const title=text(value.title,200);if(!title)throw new BadRequestException('Enter a chapter title.');
  if(!Array.isArray(value.sections)||value.sections.length>30||!Array.isArray(value.images)||value.images.length>20)throw new BadRequestException('Review the chapter sections and photographs.');
  const sections=value.sections.map((s:any)=>{if(!s||Object.keys(s).some(k=>!['heading','subheading','paragraphs'].includes(k))||!Array.isArray(s.paragraphs)||s.paragraphs.length>100)throw new BadRequestException('Review this chapter section.');return {heading:text(s.heading,300),subheading:text(s.subheading,500),paragraphs:s.paragraphs.map((p:unknown)=>text(p)).filter(Boolean)};});
+ if(key==='homepage-campaign'&&(sections.length!==3||sections.some((slide:any)=>!slide.heading||slide.heading.length>88||!slide.subheading||slide.subheading.length>80||!slide.paragraphs.length||slide.paragraphs.join(' ').length>220)))
+  throw new BadRequestException('Keep all three campaigns. Each needs a short title, supporting line and description.');
+ if(key==='footer'&&(sections.length!==6||sections.some(({heading,subheading}:any,index:number)=>
+  index<4||heading||subheading ? !heading||heading.length>56||!validFooterUrl(subheading,index>=4) : false)))
+  throw new BadRequestException('Enter a name and valid website address for each footer link. Social links require HTTPS.');
  const slots=new Set<string>();const images=value.images.map((image:any)=>{if(!image||Object.keys(image).some(k=>!['slot','src','alt','caption'].includes(k)))throw new BadRequestException('Review the image fields.');const slot=text(image.slot,80),src=text(image.src,2000),alt=text(image.alt,500);if(!/^[a-z0-9-]+$/.test(slot)||slots.has(slot)||(!src||!(/^(https:\/\/|\/(?!\/))/.test(src)||process.env.NODE_ENV!=='production'&&src.startsWith((process.env.API_PUBLIC_URL||'http://localhost:4000')+'/api/v1/uploads/')))||src&&!alt)throw new BadRequestException('Use unique image slots, a local/HTTPS image and descriptive alternative text.');slots.add(slot);return {slot,src,alt,caption:text(image.caption,500)};});
  return {key,title,subtitle:text(value.subtitle,500),intro:text(value.intro,2000),sections,images};
+}
+function validFooterUrl(value:string,external:boolean) {
+ if(!external&&/^\/(?![/\\])[^\\\s]*$/.test(value))return true;
+ try {const url=new URL(value);return url.protocol==='https:'&&Boolean(url.hostname)&&!url.username&&!url.password;}catch{return false;}
 }
 @Controller('editorial')
 export class PublicEditorialController{

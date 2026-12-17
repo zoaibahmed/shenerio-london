@@ -37,3 +37,31 @@ export function deliveryAmount(
     ? 0
     : amountPence;
 }
+
+export const netMerchandise = {
+  $subtract: [
+    {
+      $subtract: [
+        {
+          $ifNull: [
+            "$subtotalPence",
+            {
+              $subtract: [
+                "$totalPence",
+                { $ifNull: ["$shippingPence", 0] },
+              ],
+            },
+          ],
+        },
+        { $ifNull: ["$discountPence", 0] },
+      ],
+    },
+    {
+      $cond: [
+        { $eq: ["$refundVerified", true] },
+        { $ifNull: ["$refundPence", 0] },
+        0,
+      ],
+    },
+  ],
+};

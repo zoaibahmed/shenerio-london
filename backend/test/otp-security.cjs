@@ -233,7 +233,8 @@ const codeFor = (c) => {
     });
     assert.equal(duplicate.status, 201);
     assert.ok(duplicate.body.challengeId);
-    assert.equal((await call("/auth/otp/verify",{challengeId:duplicate.body.challengeId,code:codeFor(duplicate.body)})).status,400);
+    assert.equal(fs.existsSync(path.resolve(__dirname,"../../tmp/auth-test-mail",hash(duplicate.body.challengeId)+".eml")), false);
+    assert.equal((await call("/auth/otp/verify",{challengeId:duplicate.body.challengeId,code:"000000"})).status,400);
     assert.equal(
       (
         await m.connection
