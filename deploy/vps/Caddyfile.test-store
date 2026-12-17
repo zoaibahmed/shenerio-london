@@ -1,0 +1,54 @@
+# SHENERIO test store on a VPS (Stripe Test Mode only).
+# Caddy obtains the HTTPS certificate for the domain automatically.
+# Environment (set in /etc/caddy/shenerio.env, loaded by the caddy systemd unit):
+#   SHENERIO_SITE_HOST            e.g. test.your-domain.com
+#   SHENERIO_TEST_USER            site-access user name for testers
+#   SHENERIO_TEST_PASSWORD_HASH   output of: caddy hash-password
+{$SHENERIO_SITE_HOST} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	# Test store: keep it out of search engines.
+	header X-Robots-Tag "noindex, nofollow"
+	@storefront not path /api/v1/*
+	header @storefront {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "base-uri 'self'; frame-ancestors 'none'; object-src 'none'"
+	}
+
+	# Only authorised testers can open the store. Stripe events (verified by Stripe's signature)
+	# and the status-only health check stay reachable.
+	@protected not path /api/v1/payment-events/* /api/v1/health
+	basic_auth @protected {
+		{$SHENERIO_TEST_USER} {$SHENERIO_TEST_PASSWORD_HASH}
+	}
+
+	handle /api/v1/* {
+		reverse_proxy 127.0.0.1:4000 {
+			# The site-access password belongs to Caddy, never to the API.
+			header_up -Authorization
+			header_down -Strict-Transport-Security
+		}
+	}
+
+	handle /api/* {
+		respond 404
+	}
+
+	handle /assets/* {
+		root * /srv/shenerio/current/frontend
+		@fingerprinted path_regexp ^/assets/.+-[A-Za-z0-9_-]+[.](js|css)$
+		header @fingerprinted Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv/shenerio/current/frontend
+		route {
+			try_files {path} /index.html
+			@storefrontEntry path /index.html
+			header @storefrontEntry Cache-Control "no-cache"
+			file_server
+		}
+	}
+}

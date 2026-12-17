@@ -29,7 +29,11 @@ fi
 (
   cd app
   npm ci --include=dev
-  VITE_API_URL=/api/v1 VITE_COOKIE_SESSIONS=true VITE_CLIENT_REVIEW=0 npm run build
+  VITE_API_URL=/api/v1 VITE_COOKIE_SESSIONS=true VITE_CONTACT_ENDPOINT=/api/v1/contact VITE_CHAT_ENDPOINT=/api/v1/chat VITE_CLIENT_REVIEW=0 npm run build
+  if grep -rEl "localhost:4000|sk_(live|test)_[A-Za-z0-9]{10}|whsec_[A-Za-z0-9]{10}|mongodb(\+srv)?://" dist; then
+    echo "Refusing to stage: the storefront bundle contains a local API address or secret material." >&2
+    exit 1
+  fi
 )
 
 build_dir="$(mktemp -d "$releases/.building-$release_id.XXXXXXXX")"

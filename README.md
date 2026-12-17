@@ -72,8 +72,8 @@ API and browser mutation suites require a disposable local replica set and isola
 
 ## Hosting and integrations
 
-Live card payments and live Cash on Delivery are not activated. Development checkout uses explicitly labelled sandbox methods only. Approved shipping/tax settings, merchant activation, payment-provider integration and genuine customer-media approvals remain separate dependencies.
+- **VPS (recommended):** follow [`deploy/vps/README.md`](deploy/vps/README.md). It runs the storefront, Admin and API on one server behind Caddy (automatic HTTPS) as a protected **test store** with Stripe Test Mode only, using the `shenerio_staging` Atlas database. Check it with `deploy/vps/smoke-test-store.mjs`.
+- **Production selling** uses `deploy/production/` with a separate `shenerio_production` database, SHENERIO's own Stripe account and the owner approvals in `docs/implementation/SHENERIO_UK_BANGLADESH_LIVE_LAUNCH.md`. Live card payments and live Cash on Delivery are not activated.
+- **Cloudflare Pages + separate API host (alternative):** `app/functions/` contains a same-origin `/api/*` gateway and a site-access password, `render.yaml` describes a free-tier API service, and `docs/deployment/deploy-pages.yml.example` is a GitHub Actions deploy workflow. See `docs/implementation/SHENERIO_CLAUDE_GITHUB_CLOUDFLARE_DEPLOYMENT.md`.
 
-An inactive, manual Cloudflare workflow template is included at `docs/deployment/deploy-pages.yml.example`. Pushing this repository does not deploy the storefront. Activating the template under `.github/workflows/` requires client approval and a GitHub connection with workflow-write permission; configure hosting secrets privately before running it. The NestJS API, MongoDB and runtime media require their own hosting configuration.
-
-Environment files, credentials, dependencies, build caches, temporary QA services and local uploads are intentionally excluded. Safe environment templates are included for both applications.
+Environment files, credentials, dependencies, build caches, temporary QA services and local uploads are intentionally excluded. Safe environment templates are included for both applications and for each deployment layout.

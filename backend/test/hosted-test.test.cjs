@@ -18,6 +18,18 @@ test('a complete hosted test configuration is accepted and opens the isolated wo
   assert.equal(hostedTestWorkspace(base()), true);
 });
 
+test('the VPS layout (Caddy on the same machine) is accepted without a gateway secret', () => {
+  const env = { ...base(), EDGE_PROXY_SECRET: undefined, STRIPE_LOOPBACK_HTTPS_PROXY: 'true',
+    FRONTEND_ORIGIN: 'https://test.shenerio.co.uk', API_PUBLIC_URL: 'https://test.shenerio.co.uk', STOREFRONT_URL: 'https://test.shenerio.co.uk' };
+  assert.doesNotThrow(() => assertHostedTestConfiguration(env));
+  assert.equal(hostedTestWorkspace(env), true);
+});
+
+test('hosted test mode refuses to start with neither a local proxy nor a gateway secret', () => {
+  assert.throws(() => assertHostedTestConfiguration({ ...base(), EDGE_PROXY_SECRET: undefined }));
+  assert.equal(hostedTestWorkspace({ ...base(), EDGE_PROXY_SECRET: undefined }), false);
+});
+
 test('hosted test mode is inert unless explicitly enabled', () => {
   const env = { ...base(), SHENERIO_HOSTED_TEST: 'false' };
   assert.doesNotThrow(() => assertHostedTestConfiguration(env));
@@ -29,7 +41,7 @@ for (const [name, change] of [
   ['another database', { SHENERIO_DATABASE_NAME: 'shenerio_production' }],
   ['a URI naming another database', { MONGODB_URI: 'mongodb+srv://u:p@cluster0.example.mongodb.net/shenerio_production' }],
   ['a non-Atlas URI', { MONGODB_URI: 'mongodb://127.0.0.1:27017/shenerio_staging' }],
-  ['a missing gateway secret', { EDGE_PROXY_SECRET: '' }],
+  ['a short gateway secret without a local proxy', { EDGE_PROXY_SECRET: 'short' }],
   ['mismatched origins', { API_PUBLIC_URL: 'https://api.shenerio-london.pages.dev' }],
   ['a plain-HTTP origin', { FRONTEND_ORIGIN: 'http://shenerio-london.pages.dev' }],
   ['live checkout approval', { STRIPE_LIVE_CHECKOUT_APPROVED: 'true' }],

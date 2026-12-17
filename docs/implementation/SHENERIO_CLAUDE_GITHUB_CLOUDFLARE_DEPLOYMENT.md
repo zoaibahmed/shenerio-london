@@ -1,7 +1,7 @@
 # SHENERIO London: GitHub, Cloudflare and hosted backend deployment
 
 Date: 17 December 2026
-Status: **Partly complete.** The repository, the Cloudflare site, the API gateway and the hosted-test backend code are done and verified. The backend is **not yet running online**. It needs four sign-in actions that only the account owners can do (section 8). Stripe online testing and the end-to-end online checks depend on those actions. They have **not** been run, and this report does not claim them.
+Status: **Code complete and pushed; hosting handed to the owner's VPS.** The owner chose to host the storefront, Admin and API on their own VPS and domain (section 9), instead of Render. Render could not read the private repository, and no Render service was created. The Cloudflare project `shenerio-london` remains deployed and password-protected, with no backend attached. The online Stripe, Admin and role tests run once the VPS is live (section 9).
 
 ## 1. Findings from the takeover inspection
 
@@ -141,3 +141,38 @@ The local test API was stopped afterwards, so it does not run background jobs ag
 6. **Old public repositories:** make `zoaibahmed/simple_shenario` private. Ask the owner of `britsync07-prog/SHENERIO` to do the same.
 
 The site-access user is `shenerio`; its password is in `D:\new-client\.env.hosted-test-access` (private and untracked).
+
+## 9. VPS deployment (owner's choice, 17 December 2026)
+
+The owner decided to deploy on their own VPS with a domain. These changes prepare for that:
+
+- **Hosted test mode behind Caddy.** `backend/src/hosted-test.ts` now accepts either trusted front: the Cloudflare gateway secret, or `STRIPE_LOOPBACK_HTTPS_PROXY=true` (Caddy on the same machine). In the Caddy layout the API binds to `127.0.0.1` only (`backend/src/main.ts`). All other hosted-test safeguards are unchanged.
+- **VPS kit in `deploy/vps/`:**
+  - `README.md`: step-by-step guide (domain, Node 24, Caddy, deploy key, release, env, systemd, owner account, Stripe Test, smoke check, update and rollback).
+  - `Caddyfile.test-store`: HTTPS and a tester login, with Stripe events and health left open. Caddy strips the site login before it reaches the API.
+  - `test-store.env.example` and `generate-secrets.sh`.
+  - `shenerio-test-api.service`: systemd unit with persistent uploads in `/var/lib/shenerio`.
+  - `smoke-test-store.mjs`: external post-deploy check.
+- **`deploy/production/build-release.sh`** now sets the contact and chat endpoints. It also refuses to stage a storefront bundle that contains a localhost API address or secret material.
+
+### Verified (local machine, real Atlas `shenerio_staging`, VPS layout simulated as Caddy forwards)
+
+| Check | Result |
+| --- | --- |
+| API start in VPS hosted-test layout | Started; Atlas connected |
+| `GET /api/v1/health` | 200 `{"status":"ok","database":"connected","isolatedTest":true,"clientReview":false,"hostedTest":true}` |
+| `GET /api/v1/products` over plain HTTP (not via proxy) | 403 |
+| `GET /api/v1/products` with `X-Forwarded-Proto: https` from loopback (Caddy) | 200, 2 products |
+| `GET /api/v1/checkout/options?country=GB` | 200; `liveCardAvailable:false`; `stripeTestAvailable:false` until the owner enters Test keys |
+| `POST /api/v1/contact` with a foreign Origin | 403 |
+| `GET /api/v1/users/me`, `GET /api/v1/admin/stripe/test` without sign-in | 401, 401 |
+| API reachable on the LAN address (192.168.x.x:4101) | Refused; bound to loopback only |
+| Backend `build`, `lint`; `hosted-test.test.cjs` | Pass; 19/19 |
+| Backend `pricing.test.cjs` | 4/4 |
+| App `typecheck`, `lint` (includes `app/functions`), `test:content` | Pass; 39/39 |
+
+### Not run here
+
+- **Backend integration suites** (`npm test`, OTP, recovery, admin-login, product-editor, markets, phase 2/3, stage 4 payments, Stripe/SSLCOMMERZ contracts, stock audit, store operations). They require a disposable local MongoDB replica set and a running isolated API, and they deliberately refuse Atlas. MongoDB is not installed on this machine.
+- **The Caddy configuration itself.** Caddy is not installed here. `smoke-test-store.mjs` checks it on the VPS.
+- **Online Stripe Test payment, failure, cancellation, refund, stock-hold, role and UK/BD isolation checks.** These run after the VPS is live, the owner account exists and the Test keys and webhook are entered (`deploy/vps/README.md` steps 8 and 9).

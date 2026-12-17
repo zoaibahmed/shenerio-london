@@ -70,8 +70,11 @@ async function bootstrap() {
   }
   app.enableShutdownHooks();
   const port = configService.get<number>("PORT") || 4000;
-  // The hosted test store is reached only through the Cloudflare gateway, which the session middleware verifies.
-  if (!hostedTestEnabled() && (clientReviewEnabled() || localOwnerLoginEnabled() || configService.get("QA_DATASET") === "true" || configService.get("STRIPE_LOOPBACK_HTTPS_PROXY") === "true")) await app.listen(port, "127.0.0.1");
+  const loopbackOnly = hostedTestEnabled()
+    // Hosted test: bind to loopback behind a local HTTPS proxy (VPS); otherwise the Cloudflare gateway secret is verified.
+    ? configService.get("STRIPE_LOOPBACK_HTTPS_PROXY") === "true"
+    : clientReviewEnabled() || localOwnerLoginEnabled() || configService.get("QA_DATASET") === "true" || configService.get("STRIPE_LOOPBACK_HTTPS_PROXY") === "true";
+  if (loopbackOnly) await app.listen(port, "127.0.0.1");
   else await app.listen(port);
   console.log(`🚀 Backend listening on http://localhost:${port}`);
 }
