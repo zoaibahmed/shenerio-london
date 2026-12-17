@@ -10,7 +10,7 @@ import BankTransferReport from '@/components/BankTransferReport';
 import StripeCheckoutReturn from '@/components/StripeCheckoutReturn';
 import {readableError} from '@/lib/notifications';
 import {marketCountries,useCountryPreference,selectCountry} from '@/lib/countries';
-import {openHostedPaymentPage,saveStripeReceipt,validateDelivery,type DeliveryDetails,type CheckoutQuote,type AcceptedOrder} from '@/lib/checkout';
+import {openHostedPaymentPage,rememberGuestOrder,saveStripeReceipt,validateDelivery,type DeliveryDetails,type CheckoutQuote,type AcceptedOrder} from '@/lib/checkout';
 import './CustomerAccount.css';
 import './Checkout.css';
 const formatMoney=(minor:number,currency:'GBP'|'BDT')=>new Intl.NumberFormat('en-GB',{style:'currency',currency}).format(minor/100);
@@ -46,7 +46,7 @@ export default function Checkout(){
       {accepted.bankTransfer&&<BankTransferReport reference={accepted.reference} transfer={accepted.bankTransfer} accessCode={accepted.guestAccessCode}/>}
       {auth.user?<Link className="account-primary" to="/account">View your order history<ArrowUpRight size={16}/></Link>:accepted.guestAccessCode?<>
         <p>Save this private access code and the order reference to track your order or request a return.</p>
-        <code className="checkout-guest-code">{accepted.guestAccessCode}</code><Link className="account-primary" to="/order-tracking">Track your order<ArrowUpRight size={16}/></Link>
+        <code className="checkout-guest-code">{accepted.guestAccessCode}</code><Link className="account-primary" to={'/order-tracking?reference='+encodeURIComponent(accepted.reference)} onClick={()=>rememberGuestOrder(accepted.reference,accepted.guestAccessCode!)}>Track your order<ArrowUpRight size={16}/></Link>
       </>:<Link className="account-primary" to="/contact">Contact Customer Care<ArrowUpRight size={16}/></Link>}
     </div>:!hasItems?<div className="checkout-empty"><ShoppingBag size={30} strokeWidth={1.2}/><h2>Your bag is waiting.</h2><p>Discover the LUMICLEAR ritual before continuing to checkout.</p><Link className="account-primary" to="/shop">Explore the collection<ArrowUpRight size={16}/></Link></div>
       : availability?.country!==country && !availability?.sandbox ? <div className="checkout-empty" role="status"><p>Checking checkout availability…</p></div>

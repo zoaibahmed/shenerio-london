@@ -22,6 +22,19 @@ export const stripeReceiptKey = 'shenerio-stripe-receipt';
 export function saveStripeReceipt(order:AcceptedOrder,ownerId?:string) {
   const receipt:StripeReceipt={reference:order.reference,guestAccessCode:order.guestAccessCode,sandbox:order.sandbox,ownerId,provider:order.payment?.provider};
   sessionStorage.setItem(stripeReceiptKey,JSON.stringify(receipt));
+  if(order.guestAccessCode)rememberGuestOrder(order.reference,order.guestAccessCode);
+}
+const guestOrdersKey='shenerio-guest-orders';
+function guestOrders():Record<string,string>{
+  try{const saved=JSON.parse(sessionStorage.getItem(guestOrdersKey)??'{}');return saved&&typeof saved==='object'?saved:{};}catch{return {};}
+}
+/** Keeps a guest's private order code in this browser tab only, so the tracking page can open the order without retyping it. */
+export function rememberGuestOrder(reference:string,code:string){
+  try{sessionStorage.setItem(guestOrdersKey,JSON.stringify({...guestOrders(),[reference]:code}));}catch{/* storage unavailable */}
+}
+export function rememberedGuestCode(reference:string){
+  const code=guestOrders()[reference];
+  return typeof code==='string'?code:undefined;
 }
 export function openHostedPaymentPage(url:string,provider?:string) {
   const target=new URL(url);

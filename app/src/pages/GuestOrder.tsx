@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link,useSearchParams } from 'react-router';
 import OrderRequest, { type GuestOrderCredentials, type OrderRequestSummary } from '@/components/OrderRequest';
 import CustomerOrderDetails, {type CustomerOrder} from '@/components/CustomerOrderDetails';
 import BankTransferReport from '@/components/BankTransferReport';
-import type {CustomerBankTransfer} from '@/lib/checkout';
+import {rememberGuestOrder,rememberedGuestCode,type CustomerBankTransfer} from '@/lib/checkout';
 import { api } from '@/lib/api';
 import { useEditorialMetadata } from '@/lib/useEditorialMetadata';
 import './CustomerPages.css';
@@ -22,15 +22,28 @@ export default function GuestOrder() {
   const [message,setMessage]=useState('');
   const [pending,setPending]=useState(false);
   const load=(credentials:GuestOrderCredentials)=>api<GuestRecord>('/guest-orders/access','POST',credentials);
+  const linkedReference=(params.get('reference')??'').trim().slice(0,100);
+  async function open(credentials:GuestOrderCredentials) {
+    setPending(true);setMessage('');
+    try {
+      const order=await load(credentials);
+      rememberGuestOrder(credentials.reference,credentials.accessCode);
+      setAccess({credentials,order});
+    }
+    catch {setMessage('We could not find that order. Check the order number and the private access code from your order confirmation, then try again.');}
+    finally {setPending(false);}
+  }
+  useEffect(()=>{
+    // Coming straight from checkout in the same tab: open the order without asking for the code again.
+    const code=linkedReference&&rememberedGuestCode(linkedReference);
+    if(code)void open({reference:linkedReference,accessCode:code});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[linkedReference]);
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(pending)return;
     const form=new FormData(event.currentTarget);
-    const credentials={reference:String(form.get('reference')).trim(),accessCode:String(form.get('accessCode')).trim()};
-    setPending(true);setMessage('');
-    try {setAccess({credentials,order:await load(credentials)});}
-    catch(error) {setMessage((error as Error).message);}
-    finally {setPending(false);}
+    await open({reference:String(form.get('reference')).trim().toUpperCase(),accessCode:String(form.get('trackingCode')).replace(/\s/g,'')});
   }
   const order=access?.order;
   return <div className="customer-page checkout-experience">
@@ -38,7 +51,8 @@ export default function GuestOrder() {
       <p className="customer-kicker">Customer Care</p>
       <h1>Track your order.</h1>
       <p>Use the reference and private access code from your guest order confirmation. Orders placed through an account are available in <Link className="customer-text-link" to="/account">Your account</Link>.</p>
-      {message&&<p role={access?'status':'alert'}>{message}</p>}
+      {message&&<p className={access?'guest-track-status':'guest-track-error'} role={access?'status':'alert'}>{message}</p>}
+      {pending&&!access&&linkedReference&&rememberedGuestCode(linkedReference)&&<p role="status">Opening your order…</p>}
       {access&&order ? <div className="checkout-panel">
         <h2>{order.reference}</h2>
         {order.sandbox&&<p>Test order · No live delivery or payment.</p>}
@@ -55,10 +69,15 @@ export default function GuestOrder() {
           finally{setPending(false);}
         }}>{pending?'Checking…':'Refresh order updates'}</button>
         <button className="customer-text-link" type="button" onClick={()=>{setAccess(undefined);setMessage('');}}>Look up another order</button>
-      </div> : <form className="checkout-panel" onSubmit={submit} aria-busy={pending}>
+      </div> : <form className="checkout-panel guest-track-form" onSubmit={submit} aria-busy={pending} autoComplete="off">
         <div className="checkout-fields">
-          <div><label htmlFor="guest-reference">Order number</label><input id="guest-reference" name="reference" defaultValue={(params.get('reference')??'').slice(0,100)} required maxLength={100} autoComplete="off"/></div>
-          <div><label htmlFor="guest-code">Private access code</label><input id="guest-code" name="accessCode" type="password" required maxLength={80} autoComplete="off"/></div>
+          <div><label htmlFor="guest-reference">Order number</label>
+            <input id="guest-reference" name="reference" defaultValue={linkedReference} required maxLength={100} autoComplete="off" spellCheck={false}/>
+            <small>Shown on your confirmation page and in your order email.</small></div>
+          <div><label htmlFor="guest-code">Private access code</label>
+            <input id="guest-code" name="trackingCode" type="text" required maxLength={80} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Paste the code from your confirmation"/>
+            <small>A long private code, different from your order number. It keeps your order details private.</small></div>
         </div>
         <button className="customer-button" type="submit" disabled={pending}>{pending?'Checking…':'Find order'}</button>
       </form>}
