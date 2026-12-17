@@ -1,0 +1,83 @@
+# Render blueprint for the SHENERIO hosted test API (Stripe Test Mode only).
+# The API is reached through the Cloudflare Pages gateway (app/functions/api/[[path]].ts).
+# Secret values are never stored here: Render asks for every `sync: false` value when the
+# blueprint is applied. Enter them from the private, untracked backend/.env.staging file.
+services:
+  - type: web
+    name: shenerio-api-test
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: staging
+      - key: SHENERIO_HOSTED_TEST
+        value: "true"
+      - key: SHENERIO_DATABASE_NAME
+        value: shenerio_staging
+      - key: SHENERIO_COOKIE_SESSIONS
+        value: "true"
+      - key: QA_DATASET
+        value: "true"
+      - key: ENABLE_SANDBOX_CHECKOUT
+        value: "true"
+      - key: STRIPE_TEST_CHECKOUT_ENABLED
+        value: "true"
+      - key: STRIPE_LIVE_CHECKOUT_APPROVED
+        value: "false"
+      - key: STRIPE_LIVE_REFUNDS_APPROVED
+        value: "false"
+      - key: LOCAL_OWNER_PASSWORD_LOGIN
+        value: "false"
+      - key: SHENERIO_CLIENT_REVIEW
+        value: "false"
+      - key: ORDER_MAIL_TEST_CAPTURE
+        value: "false"
+      - key: ORDER_MAIL_ENABLED
+        value: "false"
+      - key: MARKET_COMMERCE_ENABLED
+        value: "true"
+      - key: OTP_MAIL_TRANSPORT
+        value: smtp
+      # Same public origin for all three: the Cloudflare Pages site.
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: API_PUBLIC_URL
+        sync: false
+      - key: STOREFRONT_URL
+        sync: false
+      # Secrets
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: OTP_SECRET
+        sync: false
+      - key: GUEST_ORDER_SECRET
+        sync: false
+      - key: STRIPE_SETTINGS_ENCRYPTION_KEY
+        sync: false
+      - key: EDGE_PROXY_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_APP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_FROM_NAME
+        sync: false

@@ -11,6 +11,7 @@ import { rateLimit } from "express-rate-limit";
 import { localOwnerLoginEnabled } from "./auth/local-owner-login";
 import { clientReviewEnabled } from "./client-review";
 import { browserSessionMiddleware, cookieSessions, loopbackAddress } from './auth/browser-session';
+import { hostedTestEnabled } from "./hosted-test";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
@@ -69,7 +70,8 @@ async function bootstrap() {
   }
   app.enableShutdownHooks();
   const port = configService.get<number>("PORT") || 4000;
-  if (clientReviewEnabled() || localOwnerLoginEnabled() || configService.get("QA_DATASET") === "true" || configService.get("STRIPE_LOOPBACK_HTTPS_PROXY") === "true") await app.listen(port, "127.0.0.1");
+  // The hosted test store is reached only through the Cloudflare gateway, which the session middleware verifies.
+  if (!hostedTestEnabled() && (clientReviewEnabled() || localOwnerLoginEnabled() || configService.get("QA_DATASET") === "true" || configService.get("STRIPE_LOOPBACK_HTTPS_PROXY") === "true")) await app.listen(port, "127.0.0.1");
   else await app.listen(port);
   console.log(`🚀 Backend listening on http://localhost:${port}`);
 }

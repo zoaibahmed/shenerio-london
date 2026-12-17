@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { acceptEdgeGatewayRequest, edgeGatewayRequest } from './edge-gateway';
 
 const name='__Host-shenerio-session';
 const options={path:'/',httpOnly:true,secure:true,sameSite:'lax' as const};
@@ -8,7 +9,11 @@ export const loopbackAddress=(value?:string)=>['127.0.0.1','::1','::ffff:127.0.0
 
 export function browserSessionMiddleware(request:Request,response:Response,next:NextFunction) {
   if(!cookieSessions()||!request.path.startsWith('/api/v1/'))return next();
-  if(!request.secure||!loopbackAddress(request.socket.remoteAddress))
+  const edge=edgeGatewayRequest(request);
+  if(edge)acceptEdgeGatewayRequest(request);
+  // The status-only health check carries no account data and lets the host verify the service.
+  else if(request.method==='GET'&&request.path==='/api/v1/health'){delete request.headers.authorization;return next();}
+  else if(!request.secure||!loopbackAddress(request.socket.remoteAddress))
     return response.status(403).json({message:'Use the secure store address.'});
   const providerEvent=request.method==='POST'&&/^\/api\/v1\/payment-events\//.test(request.path);
   if(!providerEvent&&!['GET','HEAD','OPTIONS'].includes(request.method)&&request.get('origin')!==process.env.FRONTEND_ORIGIN?.replace(/\/$/,''))

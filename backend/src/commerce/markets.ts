@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { hostedTestWorkspace } from '../hosted-test';
 
 export const markets = {
   GB: { name: 'United Kingdom', currency: 'GBP', timeZone: 'Europe/London', requested: ['Credit and debit cards', 'Online payment gateway', 'Bank transfer'] },
@@ -6,6 +7,7 @@ export const markets = {
 } as const;
 export type Market = keyof typeof markets;
 export function sandboxCheckoutEnabled(databaseHost: string) {
+  if (hostedTestWorkspace()) return true;
   return process.env.NODE_ENV !== 'production' && process.env.ENABLE_SANDBOX_CHECKOUT === 'true' &&
     process.env.QA_DATASET === 'true' && ['127.0.0.1','localhost'].includes(databaseHost);
 }

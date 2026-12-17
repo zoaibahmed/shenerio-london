@@ -11,6 +11,7 @@ import { AuthModule } from "./auth/auth.module";
 import { UsersModule } from "./users/users.module";
 import { assertClientReviewConfiguration, clientReviewDatabase, clientReviewEnabled } from "./client-review";
 import { assertProductionConfiguration, assertProductionRelease } from './production-configuration';
+import { assertHostedTestConfiguration, hostedTestDatabase, hostedTestEnabled } from './hosted-test';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { assertProductionConfiguration, assertProductionRelease } from './produc
         assertClientReviewConfiguration(env);
         assertProductionConfiguration(env);
         assertProductionRelease(env);
+        assertHostedTestConfiguration(env);
         return env;
       },
     }),
@@ -38,7 +40,7 @@ import { assertProductionConfiguration, assertProductionRelease } from './produc
             "Configure MONGODB_URI with a MongoDB Atlas connection in the untracked backend environment.",
           );
         }
-        return { uri, dbName: clientReviewEnabled() ? clientReviewDatabase : process.env.NODE_ENV==='production'?'shenerio_production':'shenario', serverSelectionTimeoutMS: 10000 };
+        return { uri, dbName: clientReviewEnabled() ? clientReviewDatabase : hostedTestEnabled() ? hostedTestDatabase : process.env.NODE_ENV==='production'?'shenerio_production':'shenario', serverSelectionTimeoutMS: 10000 };
       },
     }),
     // Future feature modules will be added here

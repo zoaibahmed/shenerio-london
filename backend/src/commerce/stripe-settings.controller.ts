@@ -1,5 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, Header, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { arrivedThroughEdge } from '../auth/edge-gateway';
+import { hostedTestWorkspace } from '../hosted-test';
 import { OwnerConfirmation, type StaffActor } from '../auth/owner-confirmation.service';
 import { fields } from './store-settings';
 import { StripeSettings, stripeMode } from './stripe-settings.service';
@@ -20,7 +22,9 @@ export class StripeSettingsController {
     const loopback=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(request.socket?.remoteAddress??'');
     const proxyHttps=loopback&&process.env.STRIPE_LOOPBACK_HTTPS_PROXY==='true'&&request.headers?.['x-forwarded-proto']==='https';
     const localTest=mode==='test'&&loopback&&process.env.NODE_ENV!=='production';
-    if(!request.secure&&!proxyHttps&&!localTest)throw new ForbiddenException('Open Payment Setup over HTTPS to manage Stripe credentials.');
+    // Hosted test store: the Cloudflare gateway (verified by shared secret) terminates HTTPS. Test keys only.
+    const edgeTest=mode==='test'&&arrivedThroughEdge(request)&&hostedTestWorkspace();
+    if(!request.secure&&!proxyHttps&&!localTest&&!edgeTest)throw new ForbiddenException('Open Payment Setup over HTTPS to manage Stripe credentials.');
   }
 
   @Get(':mode')

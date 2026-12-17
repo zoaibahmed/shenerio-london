@@ -1,30 +1,55 @@
-name: Deploy Cloudflare Pages
+name: Deploy storefront to Cloudflare Pages
+
+# main            -> production deployment of the Pages project
+# deploy/staging  -> preview deployment (deploy-staging.<project>.pages.dev)
+# Required repository secrets: CLOUDFLARE_API_TOKEN (Pages: Edit), CLOUDFLARE_ACCOUNT_ID.
+# Optional repository variable: CLOUDFLARE_PAGES_PROJECT (defaults to shenerio-london).
 
 on:
+  push:
+    branches: [main, deploy/staging]
+    paths: ['app/**', '.github/workflows/deploy-pages.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      # Same-origin API through the Pages gateway; no localhost or secret values in the bundle.
+      VITE_API_URL: /api/v1
+      VITE_COOKIE_SESSIONS: 'true'
+      VITE_CONTACT_ENDPOINT: /api/v1/contact
+      VITE_CHAT_ENDPOINT: /api/v1/chat
+      VITE_CLIENT_REVIEW: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-        working-directory: app
+      - run: npm run typecheck
       - run: npm run build
-        working-directory: app
-      - name: Configure Cloudflare credentials
+      - name: Check bundle has no localhost API or secret material
         run: |
-          mkdir -p "$HOME/.config/.wrangler/config"
-          echo "${{ secrets.CLOUDFLARE_WRANGLER_CONFIG_B64 }}" | base64 --decode > "$HOME/.config/.wrangler/config/default.toml"
-      - uses: cloudflare/wrangler-action@v3
+          if grep -rEl "localhost:4000|sk_(live|test)_[A-Za-z0-9]{10}|whsec_[A-Za-z0-9]{10}|mongodb(\+srv)?://" dist; then
+            echo "Refusing to deploy: bundle contains a local API address or secret material." && exit 1
+          fi
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
         with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy app/dist --project-name shenerio --branch main
+          workingDirectory: app
+          command: pages deploy dist --project-name ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'shenerio-london' }} --branch ${{ github.ref_name }} --commit-hash ${{ github.sha }}

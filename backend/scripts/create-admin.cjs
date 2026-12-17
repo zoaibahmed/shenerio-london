@@ -22,6 +22,12 @@ const mongoose = require("mongoose"),
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/\.(?:invalid|test|example|local)$/i.test(email)||Buffer.byteLength(password)>72)
       throw Error("Client review requires the owner's actual email and a supported password.");
     dbName=clientReviewDatabase;
+  }else if(process.env.SHENERIO_HOSTED_TEST==="true"){
+    const {assertHostedTestConfiguration,hostedTestDatabase}=require("../dist/hosted-test.js");
+    assertHostedTestConfiguration(process.env);
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/\.(?:invalid|test|example|local)$/i.test(email)||Buffer.byteLength(password)>72)
+      throw Error("The hosted test store requires a real owner mailbox for sign-in codes and a supported password.");
+    dbName=hostedTestDatabase;
   }
   await mongoose.connect(process.env.MONGODB_URI, { dbName });
   const users = mongoose.connection.collection("users");

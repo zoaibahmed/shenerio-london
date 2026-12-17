@@ -38,7 +38,13 @@ if (require.main === module) {
   require("dotenv").config();
   const m = require("mongoose");
   (async () => {
-    await m.connect(process.env.MONGODB_URI, { dbName: "shenario" });
+    let dbName = "shenario";
+    if (process.env.SHENERIO_HOSTED_TEST === "true") {
+      const { assertHostedTestConfiguration, hostedTestDatabase } = require("../dist/hosted-test.js");
+      assertHostedTestConfiguration(process.env);
+      dbName = hostedTestDatabase;
+    }
+    await m.connect(process.env.MONGODB_URI, { dbName });
     await importProducts(m.connection);
     console.log("Official products imported with zero stock.");
   })()

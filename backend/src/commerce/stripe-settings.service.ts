@@ -9,6 +9,7 @@ import { clientReviewEnabled } from '../client-review';
 import type { HostedCardPaymentProvider, VerifiedPaymentEvent } from './payments.service';
 import { publicHttps } from './store-settings';
 import { sandboxCheckoutEnabled } from './markets';
+import { hostedTestOrigin, hostedTestWorkspace } from '../hosted-test';
 
 export type StripeMode = 'test'|'live';
 type AccountCheck = {accountId:string;country:string|null;chargesEnabled:boolean;payoutsEnabled:boolean;detailsSubmitted?:boolean;displayName?:string;checkedAt:Date;
@@ -90,6 +91,7 @@ export class StripeSettings {
 
   private storefrontOrigin(mode:StripeMode='live') {
     if(mode==='test'){
+      if(hostedTestWorkspace())return this.testWorkspace()?hostedTestOrigin()??null:null;
       try {
         const url=new URL(process.env.FRONTEND_ORIGIN??'');
         return this.testWorkspace()&&['http:','https:'].includes(url.protocol)&&['localhost','127.0.0.1'].includes(url.hostname)&&
