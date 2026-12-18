@@ -40,3 +40,4 @@ html body .adm-record-drawer label{font-weight:500;color:#3b3236}
 }
 @media (prefers-reduced-motion:reduce){html body :is(.adm-record-drawer,.adm-order-drawer){animation:none}}
 html body .adm-record-drawer>.staff-discard{padding:22px 28px;display:grid;gap:10px}html body .adm-record-drawer>.staff-discard h3,html body .adm-record-drawer>.staff-discard p{margin:0}
+.adm-record-drawer .adm-return-steps{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.adm-record-drawer .adm-return-steps li{min-width:0;font-size:11.5px}

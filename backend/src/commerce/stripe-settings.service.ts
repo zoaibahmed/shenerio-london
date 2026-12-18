@@ -472,6 +472,19 @@ export class StripeSettings {
           return {providerRefundReference:result.id,status:result.status==='failed'||result.status==='canceled'?'failed':'pending'};
         } catch {throw new BadGatewayException('Stripe could not start the refund. Review the payment in Stripe before retrying.');}
       },
+      verifyRefund:async refund=>{
+        if(mode==='test'&&!this.testWorkspace())throw new ForbiddenException('Stripe refunds are not authorised for this mode.');
+        const row=await this.store().findOne({_id:mode});
+        if(!row||refund.currency!=='GBP')throw new ServiceUnavailableException('Stripe refunds are unavailable.');
+        this.requireMerchant(row,refund.merchantAccountId);
+        const found=await this.client(row).refunds.retrieve(refund.providerRefundReference)
+          .catch(()=>{throw new BadGatewayException('Stripe could not be reached. Try again in a minute.');});
+        if(found.metadata?.caseId!==refund.caseId||found.metadata?.orderReference!==refund.orderReference||found.metadata?.sessionId!==refund.providerReference||
+          found.currency!=='gbp'||found.amount!==refund.amountMinor)throw new BadRequestException('This Stripe refund does not match the return.');
+        return {eventId:'lookup:'+found.id+':'+found.status,providerReference:refund.providerReference,orderReference:refund.orderReference,merchantAccountId:row.accountId,
+          amountMinor:found.amount,currency:'GBP',status:found.status==='succeeded'?'refunded':found.status==='failed'||found.status==='canceled'?'refund_failed':'refund_pending',
+          caseId:refund.caseId,providerRefundReference:found.id};
+      },
       expireHostedSession:async (reference,merchantAccountId)=>{
         const row=await this.store().findOne({_id:mode});
         if(!row||(mode==='live'?!this.modeAllowed(mode):!this.testWorkspace()))throw new ForbiddenException('Payment cancellation is not authorised for this mode.');

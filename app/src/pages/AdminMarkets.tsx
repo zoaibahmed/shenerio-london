@@ -158,7 +158,7 @@ export default function AdminMarkets({ selection, access, select, view, navigate
       {['Shipping','Courier management','Market configuration','Taxes & currency'].includes(view) && <MarketConfiguration data={data} view={view} owner={access.owner} busy={busy} mutate={mutate} error={error} readiness={()=>openMarketPage(data.code,'Launch readiness')}/>}
       {view === 'Shipping' && data.incomplete.some(item=>/warehouse|courier|delivery/i.test(item)) && <SetupPath title="Set up delivery" steps={['Verify the dispatch warehouse','Add the approved courier','Configure service areas and charges','Verify and enable the delivery service']} action={()=>navigate('Warehouses')} actionLabel="Open warehouses"/>}
       {view === 'Payment methods' && <div className="market-workspace">
-        {data.code==='GB'&&access.owner?<AdminStripeSettings openActivity={()=>openMarketPage(data.code,'Payments')}/>:<>
+        {data.code==='GB'&&access.owner?<AdminStripeSettings testStore={data.testData} openActivity={()=>openMarketPage(data.code,'Payments')}/>:<>
           {access.owner&&data.code==='BD'&&<AdminSslcommerzSettings/>}
           <MarketPayments data={data} openCOD={()=>navigate('Cash on delivery')}/>
         </>}

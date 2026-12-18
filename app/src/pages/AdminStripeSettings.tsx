@@ -34,10 +34,10 @@ const launchLabels: Record<string, string> = {
 const modeLabel = (mode: Mode) => mode === 'test' ? 'Test' : 'Live';
 const secured = () => location.protocol === 'https:' && new URL(apiBase, location.origin).protocol === 'https:';
 const localHost = () => ['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&['localhost','127.0.0.1','[::1]'].includes(new URL(apiBase,location.origin).hostname);
-const liveSetupMessage = 'Live credentials can only be configured on the authorised production environment. Use Test Mode here.';
+const liveSetupMessage = 'This is the test store. Live card payments are set up on the live store after launch.';
 
-export default function AdminStripeSettings({ openActivity }: { openActivity: () => void }) {
-  const [mode, setMode] = useState<Mode>(() => localHost() ? 'test' : 'live');
+export default function AdminStripeSettings({ openActivity, testStore = false }: { openActivity: () => void; testStore?: boolean }) {
+  const [mode, setMode] = useState<Mode>(() => localHost() || testStore ? 'test' : 'live');
   const [status, setStatus] = useState<StripeStatus>();
   const [panel, setPanel] = useState<'keys' | 'replace' | 'enable' | 'pause'>();
   const [busy, setBusy] = useState(false);
@@ -151,58 +151,71 @@ export default function AdminStripeSettings({ openActivity }: { openActivity: ()
   </div>;
   const launchBlockers = Object.entries(current?.launchChecks ?? {}).filter(([, ready]) => !ready).map(([key]) => launchLabels[key]).filter(Boolean);
 
+  const liveOn = mode === 'live' && Boolean(current?.checkoutEnabled);
+  const steps = current ? [
+    { done: Boolean(current.saved && !current.recoveryNeeded), title: 'Connect your Stripe account',
+      text: current.saved ? 'Your Stripe keys are saved securely.' : 'Copy your keys from Stripe → Developers → API keys and paste them here.',
+      action: <button ref={configureButton} type="button" className={current.saved ? 'adm-button' : 'adm-button-primary'} onClick={() => configure()} disabled={busy}>{current.saved ? 'Change keys' : 'Add Stripe keys'}</button> },
+    { done: connected, title: 'Check the connection',
+      text: connected ? 'Stripe confirmed your account' + (current.account?.displayName ? ': ' + current.account.displayName : '') + '.' : 'We ask Stripe to confirm the account is yours and can take payments.',
+      action: <button type="button" className={current.saved && !connected ? 'adm-button-primary' : 'adm-button'} disabled={busy || !canEnter || !current.saved || current.recoveryNeeded}
+        onClick={() => void perform('/check', 'POST', undefined, () => setNotice('Stripe account checked.'))}>Check connection</button> },
+    { done: notificationsVerified, title: 'Turn on payment updates from Stripe',
+      text: notificationsVerified ? 'Stripe tells your store automatically when a payment or refund goes through.' : 'In Stripe → Developers → Webhooks, add the address below, then press Check.',
+      extra: current.webhookUrl && !notificationsVerified ? <p className="stripe-step-code"><code>{current.webhookUrl}</code>
+        <button type="button" className="adm-text-button" onClick={() => void navigator.clipboard?.writeText(current.webhookUrl ?? '').then(() => setNotice('Address copied.'))}>Copy</button></p> : undefined,
+      action: <button type="button" className="adm-button" disabled={busy}
+        onClick={() => void perform('', 'GET', undefined, result => setNotice(result.webhookVerifiedAt && !result.recoveryNeeded ? 'Stripe payment updates are working.' : 'Nothing received from Stripe yet. Check the address and events in Stripe, then try again.'))}>Check</button> },
+    ...(mode === 'live' ? [{ done: launchBlockers.length === 0, title: 'Finish the launch checks',
+      text: launchBlockers.length ? launchBlockers.length + ' thing' + (launchBlockers.length === 1 ? '' : 's') + ' left before card payments can be turned on.' : 'Everything needed for live payments is in place.',
+      extra: launchBlockers.length ? <ul className="stripe-step-list">{launchBlockers.map(item => <li key={item}>{item}</li>)}</ul> : undefined, action: undefined }] : []),
+  ] : [];
+
   return <section className="market-card stripe-settings stripe-simple" aria-labelledby="stripe-settings-title">
     <header className="stripe-simple-heading">
       <span className="stripe-simple-icon"><CreditCard size={21} aria-hidden="true" /></span>
-      <div><h2 id="stripe-settings-title" tabIndex={-1} ref={stripeHeading}>Stripe Card Payments</h2><p>United Kingdom · GBP</p></div>
-      {modes}
+      <div><h2 id="stripe-settings-title" tabIndex={-1} ref={stripeHeading}>Card payments</h2><p>United Kingdom · GBP · through Stripe</p></div>
+      {testStore && modes}
     </header>
     {!panel && error && <AdminNotice error>{error}</AdminNotice>}
     {!panel && notice && <AdminNotice>{notice}</AdminNotice>}
     {current ? <>
-      <p className="stripe-mode-hint">{mode==='test'?'Rehearse checkout without real charges.':'Accept customer card payments after approval.'}</p>
-      <dl className="stripe-simple-facts">
-        <div><dt>Connection</dt><dd data-ready={connected}>{connectionLabel}</dd>{current.account?.displayName&&<small>{current.account.displayName}</small>}</div>
-        {mode==='live'&&current.account&&<div><dt>GBP payout bank</dt><dd>{current.account.gbpDefaultBank==='present'?'Default bank configured':
-          current.account.gbpDefaultBank==='missing'?'No usable default bank returned':'Confirm in Stripe Dashboard'}</dd></div>}
-        <div><dt>Payment notifications</dt><dd data-ready={notificationsVerified}>{notificationsVerified?'Verified':'Needs setup'}</dd></div>
-        <div><dt>{mode==='test'?'Test checkout':'Live payments'}</dt><dd data-ready={mode==='test'?current.testCheckoutReady:current.checkoutEnabled}>{mode==='test'?(current.testCheckoutReady?'Ready':'Unavailable'):(current.checkoutEnabled?'Enabled':current.canEnable?'Ready for approval':'Unavailable')}</dd></div>
-      </dl>
-      <div className="stripe-simple-status" role="status">
-        <strong>{mode === 'test' ? current.testCheckoutReady ? 'Stripe test checkout ready' : 'Test checkout unavailable'
-          : current.checkoutEnabled ? 'Live payments enabled' : current.canEnable ? 'Ready for owner approval' : 'Live payments unavailable'}</strong>
-        <p>{blocker || (mode === 'test'
-          ? current.testCheckoutReady ? 'Test payments use Stripe’s hosted page in the isolated UK store.'
-            : !current.testCheckoutEnvironmentReady ? 'You can save and check Test keys here. To run test orders, use the isolated UK store with Stripe test checkout enabled.'
-            : 'Save test keys, verify the account and receive a signed test notification.'
-          : current.canEnable ? 'Enable card payments when the store is ready to accept orders.' : launchBlockers[0] || 'Verify your Stripe connection and payment notifications before enabling checkout.')}</p>
-      </div>
-      <div className="country-row-actions stripe-simple-actions">
-        <button ref={configureButton} type="button" className="adm-button-primary" onClick={()=>configure()} disabled={busy}>{current.saved ? 'Update Stripe keys' : 'Configure Stripe'}</button>
-        <button type="button" className="adm-button" disabled={busy || !canEnter || !current.saved || current.recoveryNeeded}
-          onClick={() => void perform('/check', 'POST', undefined, () => setNotice('Stripe account checked.'))}>Check Connection</button>
-        <button type="button" className="adm-button" disabled={busy}
-          onClick={() => void perform('', 'GET', undefined, result => setNotice(result.webhookVerifiedAt && !result.recoveryNeeded ? 'Stripe payment notifications are verified.' : 'Waiting for a signed notification from Stripe.'))}>Verify Payment Notifications</button>
-        {mode === 'live' && (current.enabledByOwner || current.canEnable) && <button type="button" className="adm-button"
+      <div className={'stripe-power' + (mode === 'test' ? current.testCheckoutReady ? ' is-on' : '' : liveOn ? ' is-on' : '')} role="status">
+        <div>
+          <strong>{mode === 'test' ? (current.testCheckoutReady ? 'Test card payments are on' : 'Test card payments are off') : liveOn ? 'Card payments are ON' : 'Card payments are OFF'}</strong>
+          <p>{blocker || (mode === 'test' ? 'Test mode: no real money is taken.'
+            : liveOn ? 'Customers can pay by card at checkout. Money goes to your Stripe account.'
+            : current.canEnable ? 'Everything is ready. Turn card payments on when you want to start selling.'
+            : 'Finish the steps below, then turn card payments on.')}</p>
+        </div>
+        {mode === 'live' && (current.enabledByOwner || current.canEnable) && <button type="button" className={current.enabledByOwner ? 'adm-button' : 'adm-button-primary'}
           onClick={() => { setError(''); setPanel(current.enabledByOwner ? 'pause' : 'enable'); }} disabled={busy}>
-          {current.enabledByOwner ? 'Disable Payments' : 'Enable Payments'}
+          {current.enabledByOwner ? 'Turn off card payments' : 'Turn on card payments'}
         </button>}
       </div>
+      <ol className="stripe-steps">{steps.map((step, index) => <li key={step.title} data-done={step.done}>
+        <span className="stripe-step-number" aria-hidden="true">{step.done ? '✓' : index + 1}</span>
+        <div><strong>{step.title}</strong><p>{step.text}</p>{step.extra}</div>
+        {step.action}
+      </li>)}</ol>
+      <section className="stripe-accepted" aria-labelledby="stripe-accepted-title">
+        <h3 id="stripe-accepted-title">Cards customers can use</h3>
+        <ul><li>Visa</li><li>Mastercard</li><li>American Express</li><li>Apple Pay</li><li>Google Pay</li></ul>
+        <p>Stripe shows the cards and wallets you have turned on in your Stripe account. To allow or block one, open Stripe → Settings → Payment methods.</p>
+        <a className="adm-text-button" href="https://dashboard.stripe.com/settings/payment_methods" target="_blank" rel="noreferrer">Open Stripe payment methods <ArrowUpRight size={14} aria-hidden="true" /></a>
+      </section>
       <div className="stripe-simple-links">
-        <button type="button" className="adm-text-button" onClick={openActivity}>View Payment Transactions <ArrowUpRight size={14} /></button>
-        <details>
-          <summary>Advanced Setup</summary>
-          {current.webhookUrl ? <p>Stripe notification endpoint <code>{current.webhookUrl}</code></p>
-            : <p>{current.delivery === 'cli' ? 'For local testing, forward Stripe test events to this app using the Stripe CLI.' : 'Configure the public HTTPS endpoint on the authorised server.'}</p>}
-          {launchBlockers.length > 0 && <ul>{launchBlockers.map(item => <li key={item}>{item}</li>)}</ul>}
-          {mode==='test'&&current.accountBound&&<div className="stripe-replacement">
-            <p>Move future Test payments to a different Stripe account. Earlier payments keep their original merchant and references.</p>
-            {current.canReplaceAccount&&canEnter?<button className="adm-button" type="button" onClick={()=>configure('replace')}>Replace Test account</button>:
-              <small>Pause Stripe Test checkout and finish open payments or refunds before changing accounts.</small>}
-          </div>}
-        </details>
+        <button type="button" className="adm-text-button" onClick={openActivity}>View payments and refunds <ArrowUpRight size={14} /></button>
+        {mode==='test'&&current.accountBound&&testStore&&<details>
+          <summary>Use a different Stripe test account</summary>
+          <div className="stripe-replacement">
+            <p>Future test payments will use the new account. Earlier payments keep their original account.</p>
+            {current.canReplaceAccount&&canEnter?<button className="adm-button" type="button" onClick={()=>configure('replace')}>Replace test account</button>:
+              <small>Pause test checkout and finish open payments or refunds before changing accounts.</small>}
+          </div>
+        </details>}
       </div>
-    </> : error ? <button type="button" className="adm-button" onClick={() => { setError(''); setRefresh(value => value + 1); }}>Retry</button> : <AdminSkeleton label="Loading Stripe status" />}
+    </> : error ? <button type="button" className="adm-button" onClick={() => { setError(''); setRefresh(value => value + 1); }}>Retry</button> : <AdminSkeleton label="Loading card payment status" />}
     {(panel === 'keys'||panel==='replace') && <CountryRecordDrawer title={panel==='replace'?'Replace Test account':'Configure Stripe'} description="United Kingdom · GBP" busy={busy} close={() => { setPanel(undefined); setError(''); }} guardChanges
       className="stripe-setup-drawer" focusAfterClose={() => configureButton.current ?? stripeHeading.current}>
       {modes}
@@ -235,9 +248,9 @@ export default function AdminStripeSettings({ openActivity }: { openActivity: ()
         </div>
       </form> : !current&&!error&&<AdminSkeleton label="Loading selected mode" />}
     </CountryRecordDrawer>}
-    {(panel === 'enable' || panel === 'pause') && <CountryRecordDrawer title={panel === 'enable' ? 'Enable live card payments' : 'Disable new card payments'}
+    {(panel === 'enable' || panel === 'pause') && <CountryRecordDrawer title={panel === 'enable' ? 'Turn on card payments' : 'Turn off card payments'}
       description="United Kingdom · GBP" busy={busy} close={() => { setPanel(undefined); setError(''); }}>
-      <p>{panel === 'enable' ? 'Eligible UK customers will be able to pay by card.' : 'Existing orders will continue receiving Stripe updates.'}</p>
+      <p>{panel === 'enable' ? 'From now on, UK customers can pay by card and real money will be taken. Enter your password to confirm.' : 'Customers will not be able to pay by card until you turn it back on. Orders already paid are not affected.'}</p>
       {error && <AdminNotice error>{error}</AdminNotice>}
       <form className="market-form" autoComplete="off" onSubmit={toggle}>
         <OwnerPasswordField name="password" label="Current owner password" />

@@ -109,6 +109,18 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
     } catch(error) {setError((error as Error).message)}
     finally {setBusy(false)}
   }
+  async function checkStripe() {
+    if(!active||busy||!market)return
+    setBusy(true);setError('');setNotice('')
+    try {
+      const result=await api<{status:string}>('/admin/markets/'+market+'/returns/'+active._id+'/check-refund','POST',{})
+      setNotice(result.status==='refunded'?'Stripe confirmed the refund. The return is complete and the customer can see it.':result.status==='refund_failed'?'Stripe says this refund failed. Check the payment in your Stripe dashboard.':'Stripe is still processing this refund. Check again in a few minutes.')
+      refresh(value=>value+1)
+      const updated=await api<{items:ReturnCase[]}>(endpoint+'?'+new URLSearchParams({dataset,queue:'',page:'1',caseId:active._id}))
+      setActive(updated.items[0])
+    } catch(error) {setError((error as Error).message)}
+    finally {setBusy(false)}
+  }
   return <section className="adm-ops-panel adm-returns-workspace">
     <header className="adm-ops-heading"><div><h2>Customer requests</h2><p>Check the request, record what came back, and decide whether to refund the customer.</p></div>
       <div className="adm-return-tools">
@@ -137,8 +149,8 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
       <div className="country-row-actions"><StatusBadge value={active.status}/>{active.sandbox&&<span>Test case</span>}</div>
       {active.type==='return'&&<section className="adm-return-customer">
         <h4>What the customer told us</h4>
-        <p><strong>{active.quantity} × {active.productName}</strong> · {reasonLabels[active.reasonCode??'']??'Reason given below'}</p>
-        {active.reason&&!customerReasonText.has(active.reason)&&active.reason!==reasonLabels[active.reasonCode??'']&&<blockquote>{active.reason}</blockquote>}
+        <p><strong>{active.quantity} × {active.productName}</strong> · {reasonLabels[active.reasonCode??'']??(active.reason||'No reason given')}</p>
+        {active.reasonCode&&active.reason&&!customerReasonText.has(active.reason)&&active.reason!==reasonLabels[active.reasonCode??'']&&<blockquote>{active.reason}</blockquote>}
         {!!active.attachments?.length&&<div className="adm-return-photos">{active.attachments.map(file=><AttachmentView key={file.id} file={file}/>)}</div>}
         {active.quote&&<dl className="adm-return-quote">
           <div><dt>Item value</dt><dd>{adminMoney(active.quote.itemsPence,active.currency)}</dd></div>
@@ -155,7 +167,8 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
         <h4>Next: {(active.type==='cancel'?cancelGuidance:guidance[active.status]).title}</h4>
         <p>{(active.type==='cancel'?cancelGuidance:guidance[active.status]).text}</p>
         {order?.paymentMethod==='card'&&(active.status==='refund_approved'||active.status==='inspected'&&!availableActions.includes('approveRefund'))&&<>
-          <p>{active.refundSubmittedAt?'Refund sent to Stripe. Waiting for Stripe to confirm it.':'Card refunds are sent back to the customer’s card through Stripe.'}</p>
+          <p>{active.refundSubmittedAt?'Refund sent to Stripe. Stripe normally confirms within a minute. If this stays here, press the button below.':'Card refunds are sent back to the customer’s card through Stripe.'}</p>
+          {active.refundSubmittedAt&&market==='GB'&&<button type="button" className="adm-button-primary" disabled={busy} onClick={()=>void checkStripe()}>{busy?'Checking…':'Check with Stripe now'}</button>}
           {canRefund&&market&&openRecord&&!active.refundSubmittedAt&&<button type="button" className="adm-button-primary" onClick={()=>openRecord(market,'Payments','refunds',{returnId:active._id})}>Send refund to card</button>}
         </>}
         {availableActions.length > 0 && <form className="adm-ops-action" autoComplete="off" onSubmit={submit} key={active._id+active.status}>

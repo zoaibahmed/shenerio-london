@@ -103,6 +103,13 @@ export class ReturnsController {
     oid(caseId);
     return this.payments.submitApprovedRefund(code,caseId);
   }
+  @Post('admin/markets/GB/returns/:id/check-refund')
+  @UseGuards(JwtAuthGuard)
+  async checkCardRefund(@Req() req:Request,@Param('id') caseId:string) {
+    await this.markets.authorize(req.user,'GB','returns.manage');
+    oid(caseId);
+    return this.payments.reconcileApprovedRefund('GB',caseId);
+  }
   @Post('admin/markets/BD/returns/:id/check-refund')
   @UseGuards(JwtAuthGuard)
   async checkBangladeshRefund(@Req() req:Request,@Param('id') caseId:string) {

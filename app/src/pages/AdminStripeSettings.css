@@ -38,3 +38,23 @@
   .stripe-simple-facts > div { padding-inline: 0; padding-block: 8px; }
   .stripe-simple-facts > div + div { border-top: 1px solid #ece0e7; }
 }
+.stripe-power{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:18px 0;padding:18px 20px;border-radius:14px;border:1px solid #ecd9d4;background:#fbf3f1}
+.stripe-power.is-on{background:#eef6ec;border-color:#cfe3ca}
+.stripe-power strong{font-size:17px;color:#3a2a30}
+.stripe-power p{margin:4px 0 0;color:#5f5257;font-size:14px}
+.stripe-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.stripe-steps>li{display:grid;grid-template-columns:34px 1fr auto;gap:14px;align-items:start;padding:14px 16px;border:1px solid #eadfe2;border-radius:12px;background:#fff}
+.stripe-steps>li[data-done=true]{background:#fafcf9}
+.stripe-step-number{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#f2e8eb;color:#5b3a46;font-weight:700;font-size:14px}
+.stripe-steps>li[data-done=true] .stripe-step-number{background:#dcebd7;color:#2f5a2a}
+.stripe-steps strong{color:#33262c}
+.stripe-steps p{margin:3px 0 0;color:#6a5c61;font-size:13.5px}
+.stripe-step-code{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stripe-step-code code{padding:4px 8px;border-radius:6px;background:#f5eff1;font-size:12.5px;word-break:break-all}
+.stripe-step-list{margin:6px 0 0;padding-left:18px;color:#6a5c61;font-size:13.5px}
+.stripe-accepted{margin-top:18px;padding:16px 18px;border-radius:12px;background:#faf7f8;border:1px solid #eee4e7}
+.stripe-accepted h3{margin:0 0 8px;font-size:15px}
+.stripe-accepted ul{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.stripe-accepted li{padding:4px 10px;border-radius:999px;background:#fff;border:1px solid #e6dade;font-size:13px}
+.stripe-accepted p{margin:0 0 6px;color:#6a5c61;font-size:13.5px}
+@media (max-width:640px){.stripe-steps>li{grid-template-columns:30px 1fr}.stripe-steps>li>button{grid-column:2}.stripe-power{flex-direction:column;align-items:flex-start}}
