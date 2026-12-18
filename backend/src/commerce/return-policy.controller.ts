@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { BadRequestException, Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ApiBearerAuth } from '@nestjs/swagger';
@@ -81,6 +82,10 @@ export class ReturnPolicyController {
         sandbox: order.sandbox === true, lines };
     });
     const orderById = new Map(orders.map(order => [String(order._id), order]));
+    const missing = [...new Set(cases.map(item => String(item.orderId)))].filter(id => !orderById.has(id) && Types.ObjectId.isValid(id));
+    if (missing.length) for (const order of await this.db.collection('orders').find({ _id: { $in: missing.map(id => new Types.ObjectId(id)) }, customerId: req.user.sub },
+      { projection: { currency: 1, sandbox: 1, paymentMethod: 1, refundVerified: 1, refundedPence: 1, refundPence: 1, sandboxRefundedPence: 1, totalPence: 1 } }).toArray())
+      orderById.set(String(order._id), order);
     return {
       reasons: returnReasons, faultyReasons,
       policies: Object.fromEntries([...policies].map(([code, policy]) => [code, { windowDays: policy.windowDays, restockingPercent: policy.restockingPercent,
@@ -93,7 +98,12 @@ export class ReturnPolicyController {
           step: steps.indexOf(status), declined: item.status === 'declined', closed: item.status === 'closed',
           reasonCode: item.reasonCode, reason: item.reason, attachments: item.attachments ?? [], quote: item.quote,
           refundPence: item.refundPence, currency: item.currency, createdAt: item.createdAt, updatedAt: item.updatedAt,
-          refund: order ? customerRefund(order) : undefined };
+          refund: order ? customerRefund(order) : undefined,
+          disposition: item.disposition, refundMethod: order?.paymentMethod === 'card' ? 'card' : order?.paymentMethod,
+          testOrder: order?.sandbox === true, refundSending: item.status === 'refund_approved' && !!item.refundProcessingStatus,
+          refundFailed: item.refundProcessingStatus === 'failed', refundedAt: item.settledAt,
+          timeline: ((item.timeline ?? []) as Record<string, unknown>[]).map(entry => ({ status: finished.includes(String(entry.status)) ? 'refunded' : entry.status,
+            at: entry.at, note: entry.note, disposition: entry.disposition, refundPence: entry.refundPence })) };
       }),
     };
   }

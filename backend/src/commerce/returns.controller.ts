@@ -247,7 +247,8 @@ export class ReturnsController {
   }
 
   private async apply(req: Request, id: string, body: unknown, code?: Market) {
-    const data = fields(body, ['action','reason','disposition','amountPence','reference','password','reimbursedOn']);
+    const data = fields(body, ['action','reason','note','disposition','amountPence','reference','password','reimbursedOn']);
+    const note = data.note === undefined || data.note === '' ? undefined : line(data.note, 'note for the customer', 500, true);
     const action = choice(data.action, ['authorise','decline','receive','inspect','close','approveRefund','recordTestRefund'], 'action');
     const reason = line(data.reason, 'action reason', 500, true);
     if (!code && ['approveRefund','recordTestRefund'].includes(action)) await this.owner.confirm(req.user, data.password);
@@ -317,7 +318,11 @@ export class ReturnsController {
           await orders.updateOne({ _id: order._id }, { $inc: { sandboxRefundedPence: item.refundPence,returnRefundApprovedPence:-Math.min(order.returnRefundApprovedPence??0,item.refundPence) } }, { session });
           await this.notifications.enqueue(order, 'refundCompleted', session, id);
         }
-        await cases.updateOne({ _id: item._id }, { $set: changes }, { session });
+        const entry: Record<string, unknown> = { status: states[action], at: now };
+        if (note) entry.note = note;
+        if (changes.disposition) entry.disposition = changes.disposition;
+        if (changes.refundPence !== undefined) entry.refundPence = changes.refundPence;
+        await cases.updateOne({ _id: item._id }, { $set: changes, $push: { timeline: entry } } as never, { session });
         await this.audit(session, req.user.sub, item.orderId, id, 'return_' + states[action], reason, { marketCode:order.marketCode || order.country, previous: item.status, next: changes.status });
         if(item.type==='return'&&['authorise','decline','receive','close'].includes(action))
           await this.notifications.enqueue(order,'returnUpdated',session,id+':'+states[action]);

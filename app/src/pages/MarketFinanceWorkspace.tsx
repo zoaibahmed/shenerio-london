@@ -198,7 +198,7 @@ function RefundDetail({row,market,money,date,canCollect,owner,openReturn,openPay
     try{
       if(mode==='provider'){
         const result=await api<{status:string}>(endpoint+'/submit-refund','POST',{password:form.get('password')});
-        setMode('');setNotice(result.status==='failed'?'The provider reported that the refund failed.':'Request recorded. Check for provider confirmation.');
+        setMode('');setNotice(result.status==='failed'?'The provider reported that the refund failed.':'Refund sent to Stripe. Stripe usually confirms it within a minute, then the return is marked complete and the customer sees it in their account.');
       }else{
         await api(endpoint+'/action','POST',{action:mode,reason:form.get('reason'),amountPence:mode==='approveRefund'?Math.round(Number(form.get('amount'))*100):row.refundPence,
           ...(mode==='recordTestRefund'?{reference:form.get('reference'),reimbursedOn:form.get('date')}:{})});

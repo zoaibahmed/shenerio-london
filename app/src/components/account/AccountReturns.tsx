@@ -15,7 +15,9 @@ type Quote = { itemsPence: number; restockingPence: number; shippingPence: numbe
 type Case = {
   _id: string; reference: string; productName: string; quantity: number; status: string; step: number; declined: boolean; closed: boolean;
   reasonCode?: string; reason?: string; attachments: Attachment[]; quote?: Quote; refundPence?: number; currency: string; createdAt: string; updatedAt: string;
+  disposition?: string; refundMethod?: string; testOrder?: boolean; refundSending?: boolean; refundFailed?: boolean; refundedAt?: string; timeline?: Update[];
 };
+type Update = { status: string; at: string; note?: string; disposition?: string; refundPence?: number };
 type Data = { reasons: Record<string, string>; faultyReasons: string[]; policies: Record<string, Policy>; eligible: Eligible[]; cases: Case[] };
 
 const howItWorks = [
@@ -33,6 +35,16 @@ const caseText: Record<string, string> = {
   inspected: 'We have checked the item and are preparing your refund.',
   refund_approved: 'Your refund is approved and on its way to your original payment method.',
   refunded: 'Your refund is complete. Banks can take 3–5 working days to show it.',
+};
+
+const updateTitles: Record<string, string> = {
+  authorised: 'Return accepted', declined: 'Return declined', received: 'Parcel received', inspected: 'Item checked',
+  refund_approved: 'Refund approved', refunded: 'Refund sent', closed: 'Return closed',
+};
+const conditionText: Record<string, [string, string]> = {
+  quarantine: ['Good condition', 'We checked your item and it came back in good condition.'],
+  sellable: ['Good condition', 'We checked your item and it came back in good condition.'],
+  damaged: ['Damaged', 'We checked your item and found it damaged.'],
 };
 
 export default function AccountReturns() {
@@ -84,15 +96,20 @@ export default function AccountReturns() {
           </div>
           {!item.declined && !item.closed && <ol className="returns-steps" aria-label="Return progress">{caseSteps.map((label, index) =>
             <li key={label} data-done={index <= item.step} aria-current={index === item.step ? 'step' : undefined}><span aria-hidden="true" />{label}</li>)}</ol>}
-          <p className="returns-case-text">{item.declined ? 'We could not accept this return. Contact Support if you have questions.' : item.closed ? 'This return was closed without a refund. Contact Support if you have questions.' : caseText[item.status]}</p>
-          {item.quote && !item.declined && <dl className="returns-breakdown">
-            <div><dt>Item value</dt><dd>{money(item.quote.itemsPence, item.currency)}</dd></div>
-            {item.quote.restockingPence > 0 && <div><dt>Restocking fee</dt><dd>− {money(item.quote.restockingPence, item.currency)}</dd></div>}
-            {item.quote.shippingPence > 0 && <div><dt>Return delivery</dt><dd>− {money(item.quote.shippingPence, item.currency)}</dd></div>}
-            <div className="returns-breakdown-total"><dt>{item.status === 'refunded' ? 'Refunded to you' : item.refundPence !== undefined ? 'Your refund' : 'Expected refund'}</dt>
-              <dd>{money(item.refundPence ?? item.quote.refundPence, item.currency)}</dd></div>
-            {item.quote.waived && <p>No fees — the item was damaged, wrong or not as described.</p>}
-          </dl>}
+          <p className="returns-case-text">{item.declined ? 'We could not accept this return. Contact Support if you have questions.' : item.closed ? 'This return was closed without a refund. Contact Support if you have questions.' : statusText(item)}</p>
+          {item.disposition && conditionText[item.disposition] && <p className={'returns-condition' + (item.disposition === 'damaged' ? ' returns-condition-damaged' : '')}>
+            <strong>Item condition: {conditionText[item.disposition][0]}</strong><span>{conditionText[item.disposition][1]}</span></p>}
+          {item.quote && !item.declined && <Breakdown item={item} quote={item.quote} money={money} />}
+          {!!item.timeline?.length && <section className="returns-updates" aria-label="Updates from our team">
+            <h4>Updates from our team</h4>
+            <ol>{item.timeline.map((entry, index) => <li key={index}>
+              <span className="returns-update-dot" aria-hidden="true" />
+              <div><strong>{updateTitles[entry.status] ?? entry.status}</strong><small>{date(entry.at)}</small>
+                {entry.disposition && conditionText[entry.disposition] && <span className="returns-update-meta">Condition: {conditionText[entry.disposition][0]}</span>}
+                {entry.refundPence !== undefined && <span className="returns-update-meta">Refund approved: {money(entry.refundPence, item.currency)}</span>}
+                {entry.note && <p>“{entry.note}”</p>}</div>
+            </li>)}</ol>
+          </section>}
           {!!item.attachments.length && <div className="returns-photos">{item.attachments.map(file => <AttachmentView key={file.id} file={file} compact />)}</div>}
         </li>)}</ul>}
     </section>
@@ -211,4 +228,38 @@ function ReturnForm({ data, order, line, close, done }: { data: Data; order: Eli
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;
+}
+
+function statusText(item: Case) {
+  const card = item.refundMethod === 'card';
+  const to = card ? 'your card' : 'your original payment method';
+  if (item.status === 'refunded') return item.testOrder
+    ? 'Your refund is complete. This was a test order, so no real money was moved.'
+    : `Your refund has been sent to ${to}. Banks usually take 5–10 working days to show it on your statement.`;
+  if (item.status === 'refund_approved') {
+    if (item.refundFailed) return 'There was a problem sending your refund. Our team is sorting it out — you do not need to do anything.';
+    if (item.refundSending) return `We have sent your refund to ${to}. We are waiting for the bank to confirm it.`;
+    return `Your refund is approved. We will send it to ${to} shortly.`;
+  }
+  return caseText[item.status] ?? '';
+}
+
+function Breakdown({ item, quote, money }: { item: Case; quote: Quote; money: (pence: number, currency: string) => string }) {
+  const final = item.refundPence ?? quote.refundPence;
+  const adjustment = final - quote.refundPence;
+  const percent = quote.itemsPence ? Math.round(quote.restockingPence / quote.itemsPence * 100) : 0;
+  const total = item.status === 'refunded' ? 'Refunded to you' : item.refundPence !== undefined ? 'Your refund' : 'Expected refund';
+  return <section className="returns-breakdown" aria-label="How your refund is worked out">
+    <h4>How your refund is worked out</h4>
+    <dl>
+      <div><dt>{item.quantity} × {item.productName}<small>What you paid for the item</small></dt><dd>{money(quote.itemsPence, item.currency)}</dd></div>
+      <div><dt>Restocking fee<small>{quote.restockingPence ? `${percent}% of the item price` : quote.waived ? 'Not charged — the item was faulty or wrong' : 'No restocking fee'}</small></dt>
+        <dd>{quote.restockingPence ? '− ' + money(quote.restockingPence, item.currency) : money(0, item.currency)}</dd></div>
+      <div><dt>Return delivery<small>{quote.shippingPence ? 'Cost of the return delivery' : quote.waived ? 'Not charged — the item was faulty or wrong' : 'Free return delivery'}</small></dt>
+        <dd>{quote.shippingPence ? '− ' + money(quote.shippingPence, item.currency) : money(0, item.currency)}</dd></div>
+      {adjustment !== 0 && <div className="returns-breakdown-adjust"><dt>{adjustment < 0 ? 'Taken off after checking the item' : 'Added by our team'}<small>See the message from our team below</small></dt>
+        <dd>{adjustment < 0 ? '− ' : '+ '}{money(Math.abs(adjustment), item.currency)}</dd></div>}
+      <div className="returns-breakdown-total"><dt>{total}</dt><dd>{money(final, item.currency)}</dd></div>
+    </dl>
+  </section>;
 }

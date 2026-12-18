@@ -22,6 +22,9 @@ const labels: Record<string,string> = {
   approveRefund:'Approve refund', close:'Close without refund', recordTestRefund:'Record test refund',
 }
 const secondary=new Set(['decline','close'])
+const notePlaceholders:Record<string,string>={authorise:'e.g. Please post it to our London address within 7 days.',decline:'e.g. The return period for this order has ended.',
+  receive:'e.g. Your parcel arrived today.',inspect:'e.g. The pump was broken, so we will refund you in full.',approveRefund:'e.g. Refund approved after fees in our return policy.',
+  recordTestRefund:'e.g. Sent back to your card.',close:'e.g. Closed after talking to you.'}
 const customerReasonText=new Set(['Changed my mind','Not suitable for my skin','Arrived damaged or broken','Wrong item sent','Not as described','Other reason'])
 const reasonLabels:Record<string,string>={changed_mind:'Changed their mind',not_suitable:'Not suitable for their skin',damaged:'Arrived damaged or broken',wrong_item:'Wrong item sent',not_as_described:'Not as described',other:'Other reason'}
 const guidance: Record<string,{title:string;text:string}> = {
@@ -91,7 +94,8 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
     const data=new FormData(event.currentTarget)
     const money=String(data.get('amount')||'')
     const chosenAction=action||primaryAction
-    const payload={action:chosenAction,reason:String(data.get('reason')||'').trim()||labels[chosenAction],...(chosenAction==='inspect'?{disposition:data.get('disposition')}:{}),
+    const typed=String(data.get('reason')||'').trim()
+    const payload={action:chosenAction,reason:typed||labels[chosenAction],...(typed&&active.type==='return'?{note:typed}:{}),...(chosenAction==='inspect'?{disposition:data.get('disposition')}:{}),
       ...(chosenAction==='approveRefund'?{amountPence:Math.round(Number(money)*100)}:{}),
       ...(chosenAction==='recordTestRefund'?{reference:data.get('reference')}:{}),
       ...(!market && ['approveRefund','recordTestRefund'].includes(chosenAction)?{password:data.get('password')}:{}),
@@ -165,11 +169,13 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
           </fieldset>}
           {chosen==='approveRefund'&&<label><span>Refund amount ({active.currency||'GBP'}){active.quote&&<small> · after the fees in your return policy</small>}</span><input name="amount" type="number" min="0.01" step="0.01" required placeholder="e.g. 29.90"
             defaultValue={active.quote?(active.quote.refundPence/100).toFixed(2):undefined}/></label>}
+          {chosen==='approveRefund'&&active.quote&&<small className="adm-field-help">If you refund less than {(active.quote.refundPence/100).toFixed(2)}, explain why in the message so the customer understands.</small>}
           {chosen==='recordTestRefund'&&<label>Refund reference<input name="reference" required maxLength={120} placeholder="e.g. TEST-REFUND-1"/></label>}
           {chosen==='decline'&&<p>The customer will see that the request was declined. Add a reason below.</p>}
           {!market&&['approveRefund','recordTestRefund'].includes(chosen)&&<OwnerPasswordField name="password" label="Current password"/>}
-          {chosen&&<label><span>{chosen==='decline'?'Reason':'Note'} {chosen!=='decline'&&<span className="field-optional">(optional)</span>}</span>
-            <textarea name="reason" rows={2} maxLength={500} required={chosen==='decline'} autoComplete="off"/></label>}
+          {chosen&&<label><span>{chosen==='decline'?'Reason for the customer':'Message to the customer'} {chosen!=='decline'&&<span className="field-optional">(optional)</span>}</span>
+            <textarea name="reason" rows={2} maxLength={500} required={chosen==='decline'} autoComplete="off" placeholder={notePlaceholders[chosen]}/>
+            {active.type==='return'&&<small className="adm-field-help">The customer sees this in their account, under this step.</small>}</label>}
           <div className="adm-return-buttons">
             {chosen&&!secondary.has(chosen)&&<button className="adm-button-primary" disabled={busy}>{busy?'Saving…':labels[chosen]}</button>}
             {chosen&&secondary.has(chosen)&&<><button className="adm-button-danger" disabled={busy}>{busy?'Saving…':labels[chosen]}</button>
