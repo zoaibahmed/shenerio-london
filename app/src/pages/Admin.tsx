@@ -42,6 +42,7 @@ import "./AdminWorkspace.css";
 import "./AdminSoftWorkspace.css";
 import "./AdminPremium.css";
 import "./AdminFriendly.css";
+import "./AdminModal.css";
 import { useState, useEffect, lazy, Suspense } from "react";
 const EditorialAdmin = lazy(() => import("./EditorialAdmin"));
 const AdminReturns = lazy(() => import("./AdminReturns"));

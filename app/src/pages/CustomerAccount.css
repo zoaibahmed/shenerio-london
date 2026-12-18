@@ -668,3 +668,25 @@
 .account-order-request form { display: grid; gap: 10px; margin-block: 12px; }
 .account-order-request label { display: grid; gap: 5px; }
 .account-order-request :is(input,select,textarea) { width: 100%; padding: 8px; border: 1px solid hsl(var(--border)); }
+/* Overview dashboard */
+.account-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.account-stats>div{border:1px solid #e9e1dc;border-radius:14px;padding:16px;display:grid;gap:4px;background:#fff;color:#6b5f59}
+.account-stats strong{font-size:1.6rem;line-height:1.1;color:#2f2522;font-weight:500}
+.account-stats span{font-size:.82rem}
+.account-latest{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-radius:16px;padding:22px 24px;margin-bottom:18px;background:#f7f1ee;border:1px solid #eadfd9}
+.account-latest h2{margin:4px 0;font-size:1.5rem}
+.account-latest p{margin:0;color:#6b5f59}
+.account-latest-done{background:#f1f6ee;border-color:#d6e4d1}
+.account-latest-problem{background:#fbf1ec;border-color:#efd2c4}
+.account-latest .account-primary{white-space:nowrap}
+.account-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:30px}
+.account-quick>:is(a,button){display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #e9e1dc;border-radius:14px;background:#fff;text-align:left;color:#2f2522;text-decoration:none;font:inherit;cursor:pointer;min-width:0}
+.account-quick>:is(a,button):hover{border-color:#cdbfb8}
+.account-quick span{display:grid;min-width:0}
+.account-quick small{color:#7a6d67;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-order-overview-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px}
+.account-status{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;font-size:.8rem;font-weight:500;background:#f1ebe7;color:#5a4a43}
+.account-status-done{background:#e5f0e1;color:#3f5d3d}
+.account-status-problem{background:#f8e2d8;color:#8a3d1f}
+.account-status-cancelled{background:#eeeeee;color:#666}
+@media(max-width:760px){.account-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.account-quick{grid-template-columns:1fr}.account-latest .account-primary{width:100%}}

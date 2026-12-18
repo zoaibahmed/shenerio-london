@@ -1,0 +1,25 @@
+.setup-guide{border:1px solid #e2d3d9;border-radius:16px;background:#fff;padding:22px 24px;margin-bottom:22px;display:grid;gap:16px}
+.setup-guide>header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.setup-guide h2{margin:0;font-size:1.2rem;color:#3b2a31}
+.setup-guide header p{margin:4px 0 0;color:#6d6266;font-size:.9rem}
+.setup-guide-progress{display:grid;gap:6px;min-width:180px;justify-items:end}
+.setup-guide-progress span{font-size:.85rem;color:#6d6266}
+.setup-guide-progress strong{color:#3b2a31;font-size:1rem}
+.setup-guide-progress progress{width:180px;height:8px;border-radius:8px;overflow:hidden;appearance:none;border:0;background:#efe6e9}
+.setup-guide-progress progress::-webkit-progress-bar{background:#efe6e9;border-radius:8px}
+.setup-guide-progress progress::-webkit-progress-value{background:#5f8a5e;border-radius:8px}
+.setup-guide-progress progress::-moz-progress-bar{background:#5f8a5e;border-radius:8px}
+.setup-guide ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.setup-guide li{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid #efe6e9;border-radius:12px}
+.setup-guide li[data-state=current]{border-color:#3b2a31;background:#faf5f7}
+.setup-guide li[data-state=done]{background:#fbfcfa}
+.setup-guide li>div{flex:1;display:grid;gap:2px;min-width:0}
+.setup-guide li strong{font-weight:600;color:#3b2a31}
+.setup-guide li[data-state=done] strong{color:#5c6b5b;font-weight:500}
+.setup-guide li small{color:#6d6266;font-size:.85rem;line-height:1.45}
+.setup-guide-marker{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:.8rem;font-weight:650;border:2px solid #d9cbd0;color:#7a6b71;background:#fff}
+.setup-guide li[data-state=done] .setup-guide-marker{background:#5f8a5e;border-color:#5f8a5e;color:#fff}
+.setup-guide li[data-state=current] .setup-guide-marker{background:#3b2a31;border-color:#3b2a31;color:#fff}
+.setup-guide li button{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.setup-guide>.adm-text-button{justify-self:start}
+@media(max-width:640px){.setup-guide{padding:18px}.setup-guide li{flex-wrap:wrap}.setup-guide li button{width:100%;justify-content:center}.setup-guide-progress{justify-items:start}}

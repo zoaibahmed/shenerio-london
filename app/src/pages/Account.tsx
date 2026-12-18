@@ -16,7 +16,12 @@ import {
   UserRound,
   Camera,
   LogOut,
+  Truck,
+  CircleCheck,
+  ShoppingBag,
+  MessageCircle,
 } from "lucide-react";
+import { orderHeadline } from "@/lib/orderStatus";
 import { api } from "@/lib/api";
 import OrderRequest, { type OrderRequestSummary } from "@/components/OrderRequest";
 import CustomerOrderDetails, {type CustomerOrder} from "@/components/CustomerOrderDetails";
@@ -91,7 +96,7 @@ export default function Account() {
   const orderList = (
     <div className="account-order-list">
       {visibleOrders.length ? (
-        visibleOrders.map((order) => (
+        (section==="Overview"?visibleOrders.slice(0,3):visibleOrders).map((order) => (
           <article key={order._id} className="account-order">
             <div className="account-order-icon">
               <Package size={23} strokeWidth={1.2} />
@@ -112,7 +117,10 @@ export default function Account() {
                 <CustomerOrderDetails order={order}/>
                 {order.bankTransfer&&<BankTransferReport reference={order.reference} transfer={order.bankTransfer}/>}
                 <OrderRequest order={order} onSaved={setNotice}/>
-              </details>:<p>{order.status==='cancelled'?'Order cancelled':'See your orders for payment and delivery details.'}</p>}
+              </details>:<div className="account-order-overview-row">
+                <span className={'account-status account-status-'+orderHeadline(order).tone}>{orderHeadline(order).text}</span>
+                <button type="button" className="account-text-button" onClick={()=>{setOpenOrder(order.reference);setSection('Your orders');}}>Track order <ArrowUpRight size={14}/></button>
+              </div>}
             </div>
           </article>
         ))
@@ -159,12 +167,10 @@ export default function Account() {
               <div>
                 <p className="account-kicker">Your SHENERIO account</p>
                 <h1>
-                  A little space for you
-                  {user.name ? ", " + user.name.split(" ")[0] : ""}.
+                  Hello{user.name ? ", " + user.name.split(" ")[0] : ""}
                 </h1>
                 <p>
-                  Your orders, details and daily care, thoughtfully kept
-                  together.
+                  Track your orders, manage your details and get help, all in one place.
                 </p>
               </div>
               <button className="account-signout" onClick={signOut}>
@@ -210,25 +216,27 @@ export default function Account() {
               <section className="account-content">
                 {section === "Overview" ? (
                   <>
-                    <div className="account-overview-top">
+                    <div className="account-stats" aria-label="Your account at a glance">
+                      <div><ShoppingBag size={18} strokeWidth={1.4}/><strong>{visibleOrders.length}</strong><span>{visibleOrders.length===1?'Order':'Orders'}</span></div>
+                      <div><Truck size={18} strokeWidth={1.4}/><strong>{visibleOrders.filter(order=>orderHeadline(order).tone==='active'||orderHeadline(order).tone==='problem').length}</strong><span>In progress</span></div>
+                      <div><CircleCheck size={18} strokeWidth={1.4}/><strong>{visibleOrders.filter(order=>orderHeadline(order).tone==='done').length}</strong><span>Delivered</span></div>
+                      <div><MapPin size={18} strokeWidth={1.4}/><strong>{user.addresses?.length??0}</strong><span>Saved {user.addresses?.length===1?'address':'addresses'}</span></div>
+                    </div>
+                    {visibleOrders[0]&&(()=>{const latest=visibleOrders[0],headline=orderHeadline(latest);return <div className={'account-latest account-latest-'+headline.tone}>
                       <div>
-                        <p className="account-kicker">Your details</p>
-                        <h2>Everyday care, made personal.</h2>
-                        <p>{user.email}</p>
-                        <button
-                          className="account-text-button"
-                          onClick={() => setSection("Profile & addresses")}
-                        >
-                          Manage your details <ArrowUpRight size={14} />
-                        </button>
+                        <p className="account-kicker">Latest order · {latest.reference}</p>
+                        <h2>{headline.text}</h2>
+                        <p>{orderSummary(latest)}{latest.trackingReference?' · Tracking '+latest.trackingReference:''}</p>
                       </div>
-                      <img
-                        src="/assets/detail-poster-mobile.webp"
-                        alt="Skincare application on the hand"
-                      />
+                      <button type="button" className="account-primary" onClick={()=>{setOpenOrder(latest.reference);setSection('Your orders');}}>Track this order</button>
+                    </div>;})()}
+                    <div className="account-quick">
+                      <Link to="/shop"><ShoppingBag size={18} strokeWidth={1.4}/><span><strong>Shop</strong><small>Serum and cream</small></span></Link>
+                      <button type="button" onClick={() => setSection("Profile & addresses")}><UserRound size={18} strokeWidth={1.4}/><span><strong>Your details</strong><small>{user.email}</small></span></button>
+                      <Link to="/contact"><MessageCircle size={18} strokeWidth={1.4}/><span><strong>Customer Care</strong><small>Questions, returns, help</small></span></Link>
                     </div>
                     <div className="account-section-heading">
-                      <h2>Your orders</h2>
+                      <h2>Recent orders</h2>
                       <button onClick={() => setSection("Your orders")}>
                         View all <ArrowUpRight size={14} />
                       </button>
@@ -237,11 +245,9 @@ export default function Account() {
                   </>
                 ) : section === "Your orders" ? (
                   <>
-                    <p className="account-kicker">Your collection of rituals</p>
                     <h2>Your orders</h2>
                     <p className="account-section-copy">
-                      Review your purchases and any available delivery updates.
-                      Development orders are clearly marked.
+                      Open an order to see where it is, delivery details, and to ask for a return.
                     </p>
                     {orderList}
                   </>

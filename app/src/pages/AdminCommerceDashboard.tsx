@@ -5,6 +5,7 @@ import { adminDate, adminMoney, adminMonthDay as dayLabel } from '@/components/a
 import { api } from '@/lib/api';
 import { marketNames, type MarketCode, type MarketNavigation } from '@/lib/adminMarkets';
 
+import StoreSetupGuide from '@/components/admin/StoreSetupGuide';
 const Trend = lazy(() => import('./DashboardTrend'));
 type Days = 7 | 30 | 90;
 type OrderSummary = { _id: string; reference: string; createdAt: string; status: string };
@@ -16,7 +17,7 @@ type Dashboard = {
   finance: { netTotal: number; paidOrders: number; refundTotal: number; paymentProblems: number;
     products: { _id: string; name: string; quantity: number }[]; recent: PaymentSummary[] } | null;
   stock: { products: number; low: number } | null; pendingReturns: number | null;
-  series: DashboardPoint[];
+  series: DashboardPoint[]; dataset?: 'test' | 'business';
 };
 const periods: Days[] = [7, 30, 90];
 const orderCategories: Record<string, { name: string; color: string }> = {
@@ -33,7 +34,7 @@ const statuses: Record<string, string> = {
 };
 const quantity = new Intl.NumberFormat('en-GB');
 
-export default function AdminCommerceDashboard({ selection, markets, open, reviewWorkspace, review }: {
+export default function AdminCommerceDashboard({ selection, markets, open, reviewWorkspace }: {
   selection: MarketCode | 'all'; markets: MarketCode[]; open: MarketNavigation; reviewWorkspace: boolean; review: boolean;
 }) {
   const [comparisonMarket, setComparisonMarket] = useState<MarketCode>(markets[0] ?? 'GB');
@@ -41,9 +42,10 @@ export default function AdminCommerceDashboard({ selection, markets, open, revie
   const [result, setResult] = useState<{ key: string; data?: Dashboard; error?: string }>();
   const [refreshing, setRefreshing] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [figures, setFigures] = useState<'test' | 'business'>(reviewWorkspace ? 'test' : 'business');
   const market = selection === 'all' ? comparisonMarket : selection;
   const supported = markets.includes(market);
-  const key = market + ':' + days;
+  const key = market + ':' + days + ':' + figures;
   useEffect(() => {
     if (!supported) return;
     const controller = new AbortController();
@@ -53,7 +55,7 @@ export default function AdminCommerceDashboard({ selection, markets, open, revie
       const request = new AbortController();
       current = request;
       setRefreshing(true);
-      void api<Dashboard>('/admin/markets/' + market + '/dashboard?days=' + days, 'GET', undefined, {}, request.signal)
+      void api<Dashboard>('/admin/markets/' + market + '/dashboard?days=' + days + '&dataset=' + figures, 'GET', undefined, {}, request.signal)
         .then(data => { if (!request.signal.aborted) setResult({ key, data }); })
         .catch(error => { if (!request.signal.aborted) setResult({ key, error: error.message }); })
         .finally(() => { current = undefined; if (!request.signal.aborted) setRefreshing(false); });
@@ -67,16 +69,21 @@ export default function AdminCommerceDashboard({ selection, markets, open, revie
       window.clearInterval(timer);
       window.removeEventListener('focus', load);
     };
-  }, [market, days, key, refresh, supported]);
+  }, [market, days, figures, key, refresh, supported]);
   const visible = result?.key === key ? result : undefined;
   const currency = market === 'GB' ? 'GBP' : 'BDT';
   return <div className="premium-dashboard">
+    {supported && <StoreSetupGuide key={market} code={market} open={open} testStore={reviewWorkspace} />}
     <header className="premium-intro">
       <div><div className="premium-context"><span className="premium-market-dot" /> {marketNames[market]} <span aria-hidden="true">/</span> {currency}</div>
         <h2>Business at a glance</h2>
-        <p>{reviewWorkspace && !review ? 'Isolated QA environment. Sandbox transactions are excluded from business figures.' : 'Review sales, orders and the work that needs your attention.'}</p>
+        <p>{figures === 'test' ? 'Showing test orders and test payments from this test store. Real sales are shown separately.' : 'Sales, orders and the work that needs your attention.'}</p>
       </div>
       <div className="premium-dashboard-tools">
+        {reviewWorkspace && <div role="group" aria-label="Which figures" className="premium-switch">
+          <button type="button" aria-pressed={figures === 'test'} onClick={() => setFigures('test')}>Test orders</button>
+          <button type="button" aria-pressed={figures === 'business'} onClick={() => setFigures('business')}>Real sales</button>
+        </div>}
         {selection === 'all' && markets.length > 1 && <div role="group" aria-label="Dashboard country" className="premium-switch">
           {markets.map(code => <button type="button" aria-pressed={market === code} key={code} onClick={() => setComparisonMarket(code)}>
             {code === 'GB' ? 'UK' : 'Bangladesh'}
@@ -103,28 +110,29 @@ export default function AdminCommerceDashboard({ selection, markets, open, revie
 function DashboardContent({ data, open }: { data: Dashboard; open: MarketNavigation }) {
   const { code, currency, orders, stock, finance, pendingReturns } = data;
   const money = (value: number) => adminMoney(value, currency);
-  const orderFilter = { from: data.from, to: data.to, dataset: 'production' as const };
+  const dataset = data.dataset === 'test' ? 'sandbox' as const : 'production' as const;
+  const orderFilter = { from: data.from, to: data.to, dataset };
   const metrics = [
     ...(finance ? [
-      { label: 'Confirmed net sales', value: money(finance.netTotal), icon: Wallet, emphasis: true, note: finance.paidOrders ? 'After verified refunds' : 'No confirmed sales', details: 'Confirmed order receipts, including delivery and tax on the original order, less verified refunds. Based on the local payment confirmation date.',
+      { label: 'Confirmed net sales', value: money(finance.netTotal), icon: Wallet, emphasis: true, note: finance.paidOrders ? 'After refunds' : 'No confirmed sales yet', details: 'Confirmed order receipts, including delivery and tax on the original order, less verified refunds. Based on the local payment confirmation date.',
         action: () => open(code, 'Payments', undefined, {...orderFilter,captured:true}) },
       { label: 'Payments received', value: quantity.format(finance.paidOrders), icon: CreditCard, note: 'Confirmed in this period', details: 'One confirmed receipt per order. Sandbox and pending cash collections are excluded.',
         action: () => open(code, 'Payments', undefined, { ...orderFilter, captured: true }) },
     ] : []),
-    ...(orders ? [{ label: 'Orders placed', value: quantity.format(orders.count), icon: ShoppingBag, note: 'Placed in this period', details: 'Includes orders awaiting payment and orders later cancelled. Sandbox orders are excluded.',
+    ...(orders ? [{ label: 'Orders placed', value: quantity.format(orders.count), icon: ShoppingBag, note: 'Placed in this period', details: 'Every order placed in this period, including unpaid and cancelled ones.',
       action: () => open(code, 'Orders', 'all', orderFilter) },
       { label: 'New orders', value: quantity.format(orders.byStatus.find(row=>row.key==='new')?.count??0), icon: ShoppingBag, note:'Still in the new orders queue',
         details:'Orders placed in this period that are still new.',
         action:()=>open(code,'Orders','new',orderFilter) }] : []),
     ...(stock ? [{ label: 'Products', value: quantity.format(stock.products), icon: Package, note: 'In the catalogue', details: 'Current active catalogue, including drafts.', action: () => open(code, 'Products') }] : []),
     ...(pendingReturns !== null ? [{ label: 'Pending returns', value: quantity.format(pendingReturns), icon: RotateCcw, note: 'Open across all dates', details: 'Return requests waiting for review, receipt, inspection or confirmed refund.',
-      action: () => open(code, 'Returns & refunds', 'pending', { dataset: 'production' }) }] : []),
+      action: () => open(code, 'Returns & refunds', 'pending', { dataset }) }] : []),
   ];
   const tasks = [
-    ...(orders ? [{ label: 'Orders to pack', icon: Package, action: () => open(code, 'Orders', 'to_pack', { dataset: 'production' }) }] : []),
+    ...(orders ? [{ label: 'Orders to pack', icon: Package, action: () => open(code, 'Orders', 'to_pack', { dataset }) }] : []),
     ...(stock ? [{ label: 'Low or out of stock', icon: Boxes, count: stock.low, action: () => open(code, 'Products', 'stock_attention') }] : []),
     ...(finance ? [{ label: 'Payment problems', icon: CircleAlert, count: finance.paymentProblems, action: () => open(code, 'Payments', undefined, { attention: true }) }] : []),
-    ...(pendingReturns !== null ? [{ label: 'Review returns', icon: RotateCcw, count: pendingReturns, action: () => open(code, 'Returns & refunds', 'pending', {dataset:'production'}) }] : []),
+    ...(pendingReturns !== null ? [{ label: 'Review returns', icon: RotateCcw, count: pendingReturns, action: () => open(code, 'Returns & refunds', 'pending', {dataset}) }] : []),
   ];
   if (!metrics.length) return <div className="premium-empty"><Package /><strong>No business metrics assigned</strong><p>Use the navigation to open the tools available to your role.</p></div>;
   return <>
@@ -160,14 +168,14 @@ function DashboardContent({ data, open }: { data: Dashboard; open: MarketNavigat
       {finance && <section className="premium-panel premium-period-notes">
         <div className="premium-panel-heading"><div><h3>About these figures</h3><p>{currency} · {data.timeZone.replaceAll('_', ' ')}</p></div></div>
         <dl><div><dt>Verified refunds on these sales</dt><dd>{money(finance.refundTotal)}</dd></div><div><dt>Average net receipt</dt><dd>{finance.paidOrders ? money(Math.round(finance.netTotal / finance.paidOrders)) : '—'}</dd></div></dl>
-        <p>Sales use the payment confirmation date. Orders use the placement date. Refunds update the original sale. Sandbox activity stays separate.</p>
+        <p>Sales count on the day the payment was confirmed. Orders count on the day they were placed. Refunds reduce the original sale. Test and real figures are never mixed.</p>
       </section>}
     </div>}
     {(orders || finance) && <div className="premium-records-grid">
       {orders && <section className="premium-panel">
         <div className="premium-panel-heading"><div><h3>Recent orders</h3><p>Latest orders in this period.</p></div><button className="premium-view-all" onClick={() => open(code, 'Orders', 'all', orderFilter)}>View orders <ArrowRight size={15} /></button></div>
         {orders.recent.length ? <ul className="premium-records">{orders.recent.map(order => <li key={order._id}>
-          <button onClick={() => open(code, 'Orders', 'all', { orderId: order._id, dataset: 'production' })}>
+          <button onClick={() => open(code, 'Orders', 'all', { orderId: order._id, dataset })}>
             <span className="premium-task-icon"><ShoppingBag size={16} aria-hidden="true" /></span><span><strong>{order.reference}</strong><small>{adminDate(order.createdAt, data.timeZone)}</small></span>
             <span className="premium-state">{statuses[order.status] ?? 'Other'}</span><ArrowRight size={15} aria-hidden="true" />
           </button>

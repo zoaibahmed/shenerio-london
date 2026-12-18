@@ -86,13 +86,16 @@ export class MarketController {
     return this.markets.analytics(code,days);
   }
   @Get(':market/dashboard')
-  async dashboard(@Req() request: Request, @Param('market') market: string, @Query('days') days?: string) {
+  async dashboard(@Req() request: Request, @Param('market') market: string, @Query('days') days?: string, @Query('dataset') dataset?: string) {
     const code=marketCode(market);
     const access=(await this.markets.permissions(request.user))[code] ?? [];
     const rights=effective(access);
     if (!rights.length) throw new ForbiddenException('This market is outside your assigned access.');
+    if (dataset !== undefined && !['business','test'].includes(dataset)) throw new BadRequestException('Choose business or test figures.');
+    // Test figures are only offered on a test store, never on the live shop.
+    const test = dataset === 'test' && this.markets.reviewWorkspace();
     return commerceDashboard(this.db,code,days,rights,request.user.role === 'SUPER_ADMIN',
-      () => this.markets.overview(code,['products']));
+      () => this.markets.overview(code,['products']), test);
   }
   @Get(':market/launch-readiness')
   async launchReadiness(@Req() request: Request, @Param('market') market: string) {

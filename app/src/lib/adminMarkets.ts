@@ -5,7 +5,7 @@ export const marketRoles = ['products','orders','returns','operations','inventor
 export type MarketAccess = { owner: boolean; globalAccess: boolean; reviewWorkspace:boolean; clientReview?:boolean; capabilities: Partial<Record<MarketCode, string[]>>; markets: MarketCode[]; access: Partial<Record<MarketCode, string[]>> };
 export type MarketRecordFocus = {
   productId?:string; warehouseId?:string; lotId?:string; batch?:string; orderId?:string; returnId?:string;
-  from?:string; to?:string; dataset?:'production'; attention?:boolean; captured?:boolean;
+  from?:string; to?:string; dataset?:'production'|'sandbox'|'all'; attention?:boolean; captured?:boolean;
   section?:'batches'|'history'|'receive'|'price'|'product'|'shipment'|'payment'|'transaction';
 };
 export type MarketNavigation = (code:MarketCode,page:string,queue?:string,record?:MarketRecordFocus)=>void;

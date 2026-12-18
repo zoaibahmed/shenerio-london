@@ -21,6 +21,7 @@ const refundAmount = {
 export async function commerceDashboard(
   db: Connection, code: Market, requestedDays: string | undefined, rights: Capability[], owner: boolean,
   readStock: () => Promise<{ products: { canSell: boolean; low?: boolean; available: number }[] }>,
+  test = false,
 ) {
   const days = requestedDays === undefined ? 30 : Number(requestedDays);
   if (![7, 30, 90].includes(days)) throw new BadRequestException('Choose a 7, 30 or 90 day range.');
@@ -36,7 +37,12 @@ export async function commerceDashboard(
   const start = marketMidnight(new Date(firstDay), code);
   const withinPeriod = { $gte: start, $lte: end };
   const localDay = (date: string) => ({ $dateToString: { date, format: '%Y-%m-%d', timezone: timeZone } });
-  const scope = { ...marketOrderFilter(code), currency, sandbox: { $ne: true } };
+  // Business figures exclude test orders. A test store can ask for its test orders instead (never mixed).
+  const scope = { ...marketOrderFilter(code), currency, sandbox: test ? true : { $ne: true } };
+  const paymentFilter = test ? { sandbox: true, totalPence: { $type: 'number', $gte: 0 },
+    paymentStatus: { $in: ['paid', 'sandbox_confirmed', 'sandbox_collected', 'refunded'] } } : confirmedPaymentFilter;
+  const paymentTime = test ? { $ifNull: [confirmedPaymentTime, '$createdAt'] } : confirmedPaymentTime;
+  const refund = test ? { $max: [0, { $ifNull: ['$sandboxRefundedPence', { $cond: [{ $eq: ['$refundVerified', true] }, { $ifNull: ['$refundedPence', '$refundPence', 0] }, 0] }] }] } : refundAmount;
   const orders = db.collection('orders');
   const [orderPeriod, paymentPeriod, paymentProblems, pendingReturns, stock] = await Promise.all([
     orderWork ? orders.aggregate([
@@ -49,10 +55,10 @@ export async function commerceDashboard(
       } },
     ]).next() : null,
     finance ? orders.aggregate([
-      { $match: { ...scope, ...confirmedPaymentFilter } },
+      { $match: { ...scope, ...paymentFilter } },
       { $set: {
-        confirmedAt: confirmedPaymentTime,
-        refund: refundAmount,
+        confirmedAt: paymentTime,
+        refund,
       } },
       { $match: { confirmedAt: withinPeriod } },
       { $set: { net: { $subtract: ['$totalPence', '$refund'] } } },
@@ -64,7 +70,8 @@ export async function commerceDashboard(
           { $match: { status: { $ne: 'cancelled' }, $expr: { $lt: ['$refund', '$totalPence'] } } },
           { $set: { orderId: { $toString: '$_id' } } },
           { $lookup: { from: 'order_returns', localField: 'orderId', foreignField: 'orderId',
-            pipeline: [{ $match: { marketCode: code, currency, sandbox: false, type: 'return', status: 'settled', refundProcessingStatus: 'confirmed' } },
+            pipeline: [{ $match: test ? { marketCode: code, currency, sandbox: true, type: 'return', status: { $in: ['sandbox_refund_recorded', 'settled'] } }
+              : { marketCode: code, currency, sandbox: false, type: 'return', status: 'settled', refundProcessingStatus: 'confirmed' } },
               { $project: { productId: 1, quantity: 1 } }], as: 'settledReturns' } },
           { $unwind: '$lines' },
           { $match: { 'lines.productId': { $type: 'string' }, 'lines.qty': { $type: 'number', $gt: 0 } } },
@@ -82,7 +89,7 @@ export async function commerceDashboard(
     ]).next() : null,
     finance ? orders.countDocuments({ ...scope, paymentMethod: { $in: transactionMethods },
       paymentStatus: { $in: transactionPaymentStates }, ...dashboardPaymentProblem }) : null,
-    returns ? db.collection('order_returns').countDocuments({ marketCode: code, currency, sandbox: { $ne: true },
+    returns ? db.collection('order_returns').countDocuments({ marketCode: code, currency, sandbox: test ? true : { $ne: true },
       type: 'return', status: { $in: activeReturnStates } }) : null,
     can('stock.read') ? readStock() : null,
   ]);
@@ -100,7 +107,7 @@ export async function commerceDashboard(
   const paidOrders = [...dailyPayments.values()].reduce((total, amount) => total + amount.count, 0);
 
   return {
-    code, currency, timeZone, days, from: dates[0], to: localToday, asOf: end,
+    code, currency, timeZone, days, from: dates[0], to: localToday, asOf: end, dataset: test ? 'test' : 'business',
     orders: orderWork ? { count: totalOrders, byStatus: categorized, recent: orderPeriod?.recent ?? [] } : null,
     finance: finance ? { netTotal, paidOrders, refundTotal, paymentProblems, products: paymentPeriod?.products ?? [], recent: paymentPeriod?.recent ?? [] } : null,
     series: dates.map(date => ({ date, ...(orderWork ? { orders: dailyOrders.get(date) ?? 0 } : {}),
