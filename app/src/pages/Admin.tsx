@@ -21,6 +21,7 @@ import {
   Users,
   Tag,
   MessagesSquare,
+  LifeBuoy,
   Mail,
   Image,
   Settings,
@@ -46,6 +47,7 @@ import "./AdminModal.css";
 import { useState, useEffect, lazy, Suspense } from "react";
 const EditorialAdmin = lazy(() => import("./EditorialAdmin"));
 const AdminReturns = lazy(() => import("./AdminReturns"));
+const AdminSupportTickets = lazy(() => import("./AdminSupportTickets"));
 const AdminBankTransfer = lazy(() => import("./AdminBankTransfer"));
 const AdminProductEditor = lazy(() => import("./AdminProductEditor"));
 const AdminLaunchReadiness = lazy(() => import("./AdminLaunchReadiness"));
@@ -80,6 +82,7 @@ const navigationIcons: Record<string, typeof Package> = {
   Promotions: Tag,
   "Contact enquiries": Mail,
   "Live chat": MessagesSquare,
+  "Support tickets": LifeBuoy,
   Newsletter: Mail,
   Reviews: MessagesSquare,
   "Customer media": Image,
@@ -102,11 +105,11 @@ const navigationGroups = [
   { title: 'Home', pages: ['Overview', 'Reports', 'Launch readiness'] },
   { title: 'Orders & delivery', pages: ['Orders', 'Shipments & tracking', 'Returns & refunds', 'Payments'] },
   { title: 'Products & stock', pages: ['Products', 'Inventory', 'Market pricing'] },
-  { title: 'Customers', pages: ['Contact enquiries', 'Customers', 'Live chat'] },
+  { title: 'Customers', pages: ['Support tickets', 'Contact enquiries', 'Customers', 'Live chat'] },
   { title: 'Website', pages: ['Promotions', 'Newsletter', 'Announcements', 'Editorial content', 'Customer media', 'Reviews', 'Before & After'] },
   { title: 'Settings', pages: ['Settings Overview',...settingsDestinations] },
 ]
-const primaryPages=['Overview','Products','Orders','Payments','Returns & refunds','Payment methods','Editorial content','Settings Overview','Staff & permissions'];
+const primaryPages=['Overview','Products','Orders','Payments','Returns & refunds','Support tickets','Payment methods','Editorial content','Settings Overview','Staff & permissions'];
 const businessLabels:Record<string,string> = {Overview:'Dashboard','Launch readiness':'Store Readiness','Market pricing':'Selling Prices','Market configuration':'Country Settings','Courier management':'Couriers','Shipments & tracking':'Deliveries','Contact enquiries':'Customer Inbox',Customers:'Customer Records',Payments:'Payment Transactions','Returns & refunds':'Returns & Refunds','Payment methods':'Payment Setup','Taxes & currency':'Tax Setup',Shipping:'Delivery Setup','Business information':'Business Details','Staff & permissions':'Team & Access',Policies:'Store Policies','Editorial content':'Website Content','Settings Overview':'Store Settings','Customer media':'Photos & Media',Promotions:'Discounts',Notifications:'Order Emails','Audit logs':'Activity History'};
 const pageTitle = (page:string) => businessLabels[page] ?? page;
 const sharedRecords:Record<string,string> = {
@@ -417,6 +420,7 @@ export default function Admin() {
             : currentPage === 'Technical integrations' || currentPage === 'Diagnostics' ? <SettingsIntegrations open={openSettings} market={currentPage==='Diagnostics'?diagnosticsMarket:undefined}/>
             : ['Staff & permissions','Security','Roles'].includes(currentPage) ? <StaffPanel securityOnly={currentPage==='Security'} rolesOnly={currentPage==='Roles'}/>
             : page === 'Audit logs' && marketAccess?.owner ? <StaffAudit/>
+            : page === 'Support tickets' ? <AdminSupportTickets/>
             : sharedRecords[page] ? <GlobalManagement key={page} page={page} token={token} kind={sharedRecords[page]}/>
             : page === "Edit product" || page === "Add product" ? (
             <AdminProductEditor key={editing?._id || 'new-product'} product={editing} onCancel={() => {setEditing(null); setPage('Products');}} onComplete={message => {setEditing(null); setProductQuery(''); setProductStatus('');  setProductPage(1); setProductLoading(true); setPage('Products'); setMessage(message); setError('');}}/>

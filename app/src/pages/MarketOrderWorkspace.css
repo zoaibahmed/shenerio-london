@@ -72,3 +72,23 @@
 .order-steps-done{margin:10px 0 0;color:#4f6b4e}
 .order-steps-ended{background:#fbf3f1}
 .order-more-title{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:#7a6c72;margin:8px 0 -4px;font-weight:600}
+/* Wider order window, details picker */
+html body .country-drawer.market-order-drawer{width:min(960px,calc(100vw - 40px))!important}
+.order-more-open{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;margin-top:18px;padding:16px 18px;border:1px dashed #cdbfc4;border-radius:14px;background:#fcfafb;text-align:left;cursor:pointer;color:#3b2a31}
+.order-more-open:hover{border-style:solid;border-color:#3b2a31}
+.order-more-open span{display:grid;gap:2px}
+.order-more-open small{color:#6d6266}
+.order-more{display:grid;gap:14px}
+.order-more h3{margin:0;font-size:1.1rem}
+.order-more-bar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #efe8ea}
+.order-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.order-more-grid>button{position:relative;display:grid;gap:3px;text-align:left;padding:16px 40px 16px 16px;border:1px solid #e6dde0;border-radius:12px;background:#fff;cursor:pointer;color:#3b2a31;min-height:72px}
+.order-more-grid>button:hover{border-color:#3b2a31;background:#faf6f8}
+.order-more-grid>button small{color:#6d6266}
+.order-more-grid>button svg{position:absolute;right:14px;top:50%;transform:translateY(-50%)}
+.order-more-panel{border:1px solid #ece4e7;border-radius:14px;padding:18px;display:grid;gap:10px}
+.order-more-panel p{margin:0}
+.order-reveal{display:grid;gap:10px;margin-top:6px}
+.order-reveal-toggle{justify-self:start;background:none;border:0;padding:4px 0;min-height:0!important;color:#6b3f55;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-weight:500}
+.order-reveal-body{border-left:3px solid #eadde3;padding:4px 0 4px 14px}
+@media(max-width:640px){.order-more-grid{grid-template-columns:1fr}}

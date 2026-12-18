@@ -690,3 +690,21 @@
 .account-status-problem{background:#f8e2d8;color:#8a3d1f}
 .account-status-cancelled{background:#eeeeee;color:#666}
 @media(max-width:760px){.account-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.account-quick{grid-template-columns:1fr}.account-latest .account-primary{width:100%}}
+/* Order page, help cards, back links */
+.account-view-order{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:999px;border:1px solid #2f2522;background:#2f2522;color:#fff;font:inherit;font-size:.85rem;cursor:pointer}
+.account-view-order:hover{background:#463733}
+.account-order-page{display:grid;gap:22px}
+.account-back{margin-bottom:-6px}
+.account-order-page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid #ece4df}
+.account-order-page-head h2{margin:2px 0}
+.account-order-page-head p{margin:0;color:#6b5f59}
+.account-order-page-head>strong{font-size:1.5rem;font-weight:500}
+.account-order-help{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.account-order-help button{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid #e9e1dc;border-radius:14px;background:#fff;text-align:left;font:inherit;color:#2f2522;cursor:pointer}
+.account-order-help button:hover{border-color:#cdbfb8}
+.account-order-help span{display:grid}
+.account-order-help small{color:#7a6d67}
+.account-quick{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.account-nav-note .account-text-button{padding:0;text-align:left}
+.share-back-link{display:inline-block;margin:0 0 18px;color:#5a4a43;text-decoration:underline;text-underline-offset:3px;font-size:.9rem}
+.order-tracking-events h4{margin:0 0 10px;font-size:1rem}

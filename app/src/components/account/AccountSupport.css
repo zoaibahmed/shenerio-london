@@ -1,0 +1,27 @@
+.support{display:grid;gap:20px}
+.support h2{margin:0}
+.support-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.support-head p{margin:4px 0 0;color:#6b5f59;max-width:60ch}
+.support-how{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.support-how li{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #e9e1dc;border-radius:14px;background:#fff;font-size:.9rem;color:#4a3f3a}
+.support-how span{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#2f2522;color:#fff;font-size:.78rem}
+.support-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.support-list button{width:100%;text-align:left;display:grid;gap:6px;padding:16px 18px;border:1px solid #e9e1dc;border-radius:16px;background:#fff;font:inherit;color:#2f2522;cursor:pointer}
+.support-list button:hover{border-color:#cdbfb8}
+.support-list-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.support-list small{color:#7a6d67}
+.support-list-last{color:#5a4d48;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.support-new{padding:3px 10px;border-radius:999px;background:#c2416b;color:#fff;font-size:.72rem;white-space:nowrap}
+.support-pill{justify-self:start;padding:3px 11px;border-radius:999px;font-size:.78rem;background:#f3ebe6;color:#5a4a43}
+.support-pill-answered{background:#e5eef8;color:#2c4e74}
+.support-pill-closed{background:#eee;color:#666}
+.support-back{justify-self:start;display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0;font:inherit;color:#5a4a43;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.support-ticket-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.support-ticket-head p{margin:4px 0 0;color:#7a6d67}
+.support-close{justify-self:start;background:none;border:0;padding:0;font:inherit;color:#5a4a43;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.support-orders{display:flex;flex-wrap:wrap;gap:8px}
+.support-orders button{padding:8px 14px;border:1px solid #e1d6d1;border-radius:999px;background:#fff;font:inherit;font-size:.85rem;cursor:pointer}
+.support-orders button[aria-checked=true]{background:#2f2522;color:#fff;border-color:#2f2522}
+.support-input{border:1px solid #d9cdc7;border-radius:12px;padding:12px;font:inherit}
+.support .chat-messages{max-height:460px}
+@media(max-width:700px){.support-how{grid-template-columns:1fr}}

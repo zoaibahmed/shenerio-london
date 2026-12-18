@@ -107,3 +107,30 @@
 .adm-return-more[open]>summary{margin-bottom:10px}
 #return-case-detail:focus{outline:none}
 .adm-return-done{background:#f1f6ee;border-color:#cfe0cb}.adm-return-done h4{color:#3f5d3d}
+.adm-ops-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.adm-return-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-return-customer{border:1px solid #e6dde0;border-radius:14px;padding:16px;display:grid;gap:10px;background:#fcfafb}
+.adm-return-customer h4{margin:0;font-size:.95rem}
+.adm-return-customer p{margin:0}
+.adm-return-customer blockquote{margin:0;padding:10px 14px;border-left:3px solid #d9c6ce;background:#fff;border-radius:0 10px 10px 0;white-space:pre-wrap}
+.adm-return-photos{display:flex;flex-wrap:wrap;gap:8px}
+.adm-return-photos .attachment{width:110px;height:110px}
+.adm-return-quote{margin:0;display:grid;gap:4px;border-top:1px solid #ece4e7;padding-top:10px}
+.adm-return-quote>div{display:flex;justify-content:space-between;gap:12px}
+.adm-return-quote dt{color:#6d6266}
+.adm-return-quote dd{margin:0}
+.adm-return-quote-total{font-weight:600;border-top:1px dashed #e0d5da;padding-top:6px;margin-top:2px}
+.adm-return-quote-total dt{color:#3b2a31}
+.adm-return-quote p{font-size:.82rem;color:#3f5d3d}
+.adm-choice-cards{border:0;padding:0;margin:0;display:grid;gap:8px}
+.adm-choice-cards legend{font-weight:500;margin-bottom:6px}
+.adm-choice-cards label{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid #e6dde0;border-radius:12px;cursor:pointer}
+.adm-choice-cards label:has(input:checked){border-color:#3b2a31;background:#faf5f7}
+.adm-choice-cards input{margin-top:3px;width:auto!important;min-height:0!important}
+.adm-choice-cards span{display:grid;gap:2px}
+.adm-choice-cards small{color:#6d6266}
+.adm-policy-form fieldset{border:1px solid #ece4e7!important;border-radius:14px;padding:16px!important;display:grid;gap:14px;margin:0 0 14px}
+.adm-policy-form legend{font-weight:600;padding:0 6px;color:#3b2a31}
+.adm-check{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px}
+.adm-check input{width:auto!important;min-height:0!important;margin-top:3px}
+.adm-return-more{display:grid;gap:10px}

@@ -139,6 +139,7 @@ export default function ShareExperience() {
 
   return (
     <section className="account-experience customer-shell share-experience">
+      <Link to="/account" className="share-back-link">← Back to your account</Link>
       <header className="share-opening">
         <div>
           <p className="editorial-kicker">Skincare Stories</p>

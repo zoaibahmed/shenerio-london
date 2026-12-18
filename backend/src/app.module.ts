@@ -1,6 +1,7 @@
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { TelemetryInterceptor } from "./commerce/telemetry.interceptor";
 import { SupportController } from "./support/support.controller";
+import { SupportTicketsController } from "./support/support-tickets.controller";
 import { CommerceModule } from "./commerce/commerce.module";
 import { HealthController } from "./health.controller";
 import { Module } from "@nestjs/common";
@@ -48,7 +49,7 @@ import { assertHostedTestConfiguration, hostedTestDatabase, hostedTestEnabled } 
     CommerceModule,
     UsersModule,
   ],
-  controllers: [HealthController, SupportController],
+  controllers: [HealthController, SupportController, SupportTicketsController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: TelemetryInterceptor }],
 })
 export class AppModule {}

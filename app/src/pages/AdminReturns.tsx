@@ -8,11 +8,13 @@ import { useAuth } from '@/context/AuthContext'
 import CountryRecordDrawer from '@/components/admin/CountryRecordDrawer'
 import { OwnerPasswordField } from '@/components/admin/OwnerConfirmationFields'
 import type { MarketCode, MarketNavigation, MarketRecordFocus } from '@/lib/adminMarkets'
+import AttachmentView from '@/components/support/AttachmentView'
+import type { Attachment } from '@/lib/attachments'
 import './AdminStoreOperations.css'
 
 type ReturnCase = {
   _id: string; orderId: string; productId?:string;warehouseId?:string; currency?:string; reference: string; productName: string; type: 'return'|'cancel'; quantity: number;
-  status: string; reason: string; createdAt?:string; updatedAt: string; sandbox: boolean; customerName?:string;disposition?: string; refundPence?: number; settlementReference?: string;refundSubmittedAt?:string;
+  status: string; reason: string; reasonCode?:string; attachments?:Attachment[]; quote?:{itemsPence:number;restockingPence:number;shippingPence:number;refundPence:number;waived:boolean;faulty?:boolean}; createdAt?:string; updatedAt: string; sandbox: boolean; customerName?:string;disposition?: string; refundPence?: number; settlementReference?: string;refundSubmittedAt?:string;
 }
 const next: Record<string,string[]> = { requested:['authorise','decline'], authorised:['receive','decline'], received:['inspect'], inspected:['approveRefund','close'], refund_approved:['recordTestRefund'] }
 const labels: Record<string,string> = {
@@ -20,6 +22,8 @@ const labels: Record<string,string> = {
   approveRefund:'Approve refund', close:'Close without refund', recordTestRefund:'Record test refund',
 }
 const secondary=new Set(['decline','close'])
+const customerReasonText=new Set(['Changed my mind','Not suitable for my skin','Arrived damaged or broken','Wrong item sent','Not as described','Other reason'])
+const reasonLabels:Record<string,string>={changed_mind:'Changed their mind',not_suitable:'Not suitable for their skin',damaged:'Arrived damaged or broken',wrong_item:'Wrong item sent',not_as_described:'Not as described',other:'Other reason'}
 const guidance: Record<string,{title:string;text:string}> = {
   requested:{title:'Accept or decline the request',text:'The customer wants to send this back. Accept it so they can return the item, or decline it with a reason.'},
   authorised:{title:'Wait for the parcel',text:'When the returned parcel arrives, confirm it here. The item stays on hold until you check it.'},
@@ -48,6 +52,8 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
   const [notice,setNotice]=useState('')
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
+  const [policyOpen,setPolicyOpen]=useState(false)
+  const [moreOpen,setMoreOpen]=useState(false)
   const owner=['ADMIN','SUPER_ADMIN'].includes(useAuth().user?.role||'')
   const endpoint=market?'/admin/markets/'+market+'/returns':'/admin/returns'
   const ordersEndpoint=market?'/admin/markets/'+market+'/orders':'/admin/order-management'
@@ -101,8 +107,13 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
   }
   return <section className="adm-ops-panel adm-returns-workspace">
     <header className="adm-ops-heading"><div><h2>Customer requests</h2><p>Check the request, record what came back, and decide whether to refund the customer.</p></div>
-      {reviewWorkspace&&<label>Order environment <select value={dataset} onChange={event=>{setDataset(event.target.value);setPage(1);setResults(undefined);setActive(undefined);setError('')}}><option value="production">Production</option><option value="sandbox">Sandbox</option>{market&&<option value="all">All review records</option>}</select></label>}
+      <div className="adm-return-tools">
+        {reviewWorkspace&&<div className="premium-switch" role="group" aria-label="Which requests">{[['sandbox','Test orders'],['production','Real orders'],...(market?[['all','Both']]:[])].map(([value,label])=>
+          <button type="button" key={value} aria-pressed={dataset===value} onClick={()=>{setDataset(value);setPage(1);setResults(undefined);setActive(undefined);setError('')}}>{label}</button>)}</div>}
+        {market&&canManage&&<button type="button" className="adm-button-primary" onClick={()=>setPolicyOpen(true)}>Return policy &amp; fees</button>}
+      </div>
     </header>
+    {policyOpen&&market&&<ReturnPolicyForm market={market} close={()=>setPolicyOpen(false)} saved={()=>{setPolicyOpen(false);setNotice('Return policy saved. Customers see it in their account straight away.')}}/>}
     <div className="adm-tabs" role="group" aria-label="Return queues">{queues.map(([value,label])=><button type="button" key={value} aria-pressed={queue===value} onClick={()=>{if(queue===value)return;setQueue(value);setPage(1);setResults(undefined);setActive(undefined);setError('');}}>{label}</button>)}</div>
     {queue==='pending'&&<p className="country-filter-chip">Showing open returns across all three views.</p>}
     {error&&<AdminNotice error>{error}</AdminNotice>}{notice&&<AdminNotice>{notice}</AdminNotice>}
@@ -116,10 +127,23 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
       </tbody></table>
     </div>}
     {results&&<AdminPagination page={page} total={results.total} limit={25} onPage={value=>{setPage(value);setActive(undefined);setResults(undefined)}}/>}
-    {active&&<CountryRecordDrawer title={active.reference} description={(active.type==='cancel'?'Cancellation':'Return')+' · '+active.currency} busy={busy} guardChanges close={()=>{setActive(undefined);setAction('');setError('');}}>
+    {active&&<CountryRecordDrawer title={active.reference} description={(active.type==='cancel'?'Cancellation':'Return')+' · '+active.currency} busy={busy} close={()=>{setActive(undefined);setAction('');setError('');setMoreOpen(false);}}>
     <section className="adm-return-case" id="return-case-detail" tabIndex={-1} aria-label="Return details">
       {error&&<AdminNotice error>{error}</AdminNotice>}{notice&&<AdminNotice>{notice}</AdminNotice>}
       <div className="country-row-actions"><StatusBadge value={active.status}/>{active.sandbox&&<span>Test case</span>}</div>
+      {active.type==='return'&&<section className="adm-return-customer">
+        <h4>What the customer told us</h4>
+        <p><strong>{active.quantity} × {active.productName}</strong> · {reasonLabels[active.reasonCode??'']??'Reason given below'}</p>
+        {active.reason&&!customerReasonText.has(active.reason)&&active.reason!==reasonLabels[active.reasonCode??'']&&<blockquote>{active.reason}</blockquote>}
+        {!!active.attachments?.length&&<div className="adm-return-photos">{active.attachments.map(file=><AttachmentView key={file.id} file={file}/>)}</div>}
+        {active.quote&&<dl className="adm-return-quote">
+          <div><dt>Item value</dt><dd>{adminMoney(active.quote.itemsPence,active.currency)}</dd></div>
+          {active.quote.restockingPence>0&&<div><dt>Restocking fee</dt><dd>− {adminMoney(active.quote.restockingPence,active.currency)}</dd></div>}
+          {active.quote.shippingPence>0&&<div><dt>Return delivery charge</dt><dd>− {adminMoney(active.quote.shippingPence,active.currency)}</dd></div>}
+          <div className="adm-return-quote-total"><dt>Refund shown to customer</dt><dd>{adminMoney(active.quote.refundPence,active.currency)}</dd></div>
+          {active.quote.waived&&<p>Fees are waived because the item was damaged, wrong or not as described.</p>}
+        </dl>}
+      </section>}
       {active.type==='return' && currentStep>=0 && <ol className="adm-return-steps" aria-label="Return progress">
         {steps.map(([step,label],index)=><li key={step} data-complete={index<currentStep} aria-current={index===currentStep?'step':undefined}>{label}</li>)}
       </ol>}
@@ -134,8 +158,13 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
           {availableActions.filter(value=>!secondary.has(value)).length>1&&<div className="adm-return-actions" role="group" aria-label="Choose an action">
             {availableActions.filter(value=>!secondary.has(value)).map(value=><button type="button" className={(action||primaryAction)===value?'adm-button-primary':'adm-button'} aria-pressed={(action||primaryAction)===value} key={value} disabled={busy} onClick={()=>setAction(value)}>{labels[value]}</button>)}
           </div>}
-          {chosen==='inspect'&&<label>Condition of the returned item<select name="disposition"><option value="quarantine">Looks fine – check the batch, then it can be sold again</option><option value="damaged">Damaged – cannot be sold</option>{!market&&<option value="sellable">Approved for resale</option>}</select></label>}
-          {chosen==='approveRefund'&&<label>Refund amount ({active.currency||'GBP'})<input name="amount" type="number" min="0.01" step="0.01" required placeholder="e.g. 29.90"/></label>}
+          {chosen==='inspect'&&<fieldset className="adm-choice-cards"><legend>Condition of the returned item</legend>
+            <label><input type="radio" name="disposition" value="quarantine" defaultChecked/><span><strong>Looks fine</strong><small>Check the batch, then it can be sold again</small></span></label>
+            <label><input type="radio" name="disposition" value="damaged"/><span><strong>Damaged</strong><small>Cannot be sold again</small></span></label>
+            {!market&&<label><input type="radio" name="disposition" value="sellable"/><span><strong>Approved for resale</strong><small>Goes straight back to stock</small></span></label>}
+          </fieldset>}
+          {chosen==='approveRefund'&&<label><span>Refund amount ({active.currency||'GBP'}){active.quote&&<small> · after the fees in your return policy</small>}</span><input name="amount" type="number" min="0.01" step="0.01" required placeholder="e.g. 29.90"
+            defaultValue={active.quote?(active.quote.refundPence/100).toFixed(2):undefined}/></label>}
           {chosen==='recordTestRefund'&&<label>Refund reference<input name="reference" required maxLength={120} placeholder="e.g. TEST-REFUND-1"/></label>}
           {chosen==='decline'&&<p>The customer will see that the request was declined. Add a reason below.</p>}
           {!market&&['approveRefund','recordTestRefund'].includes(chosen)&&<OwnerPasswordField name="password" label="Current password"/>}
@@ -154,7 +183,8 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
         <p>{active.status==='declined'?'The customer can see that this request was declined.':active.status==='closed'?'No refund was given for this case.':
           'The refund is recorded. If the item was in good condition, finish its batch check in Products so it can be sold again.'}</p>
       </section>}
-      <details className="adm-return-more"><summary>Case details</summary>
+      <button type="button" className="order-reveal-toggle" aria-expanded={moreOpen} onClick={()=>setMoreOpen(value=>!value)}>{moreOpen?'Hide case details':'Show case details'}</button>
+      {moreOpen&&<div className="adm-return-more">
       {order?.warehouseName&&<p>Warehouse: {order.warehouseName}</p>}
       <dl className="adm-return-facts">
         <div><dt>Customer</dt><dd>{market?'Protected in Orders':order?.deliveryAddress?.name || order?.email || (orderUnavailable?'Customer details unavailable':'Loading customer details…')}</dd></div>
@@ -169,7 +199,48 @@ export default function AdminReturns({market,canManage=false,canRefund=false,rev
         {canPayment&&active.type==='return'&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Payments',undefined,{orderId:active.orderId,section:'transaction'})}>View payment</button>}
         {canStock&&active.type==='return'&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Inventory',undefined,{returnId:active._id,section:'history'})}>Stock history</button>}
       </div>}
-      </details>
+      </div>}
     </section></CountryRecordDrawer>}
   </section>
+}
+
+type Policy={windowDays:number;restockingPercent:number;returnShippingPence:number;waiveForFaulty:boolean;notes:string[];currency:string}
+function ReturnPolicyForm({market,close,saved}:{market:MarketCode;close:()=>void;saved:()=>void}){
+  const [policy,setPolicy]=useState<Policy>()
+  const [error,setError]=useState('')
+  const [busy,setBusy]=useState(false)
+  useEffect(()=>{const abort=new AbortController()
+    void api<Policy>('/admin/markets/'+market+'/return-policy','GET',undefined,{},abort.signal).then(setPolicy).catch(problem=>{if(!abort.signal.aborted)setError(problem.message)})
+    return()=>abort.abort()},[market])
+  const symbol=policy?.currency==='BDT'?'৳':'£'
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();const data=new FormData(event.currentTarget)
+    setBusy(true);setError('')
+    try{
+      await api('/admin/markets/'+market+'/return-policy','POST',{windowDays:Number(data.get('windowDays')),restockingPercent:Number(data.get('restockingPercent')||0),
+        returnShippingPence:Math.round(Number(data.get('returnShipping')||0)*100),waiveForFaulty:data.get('waiveForFaulty')==='on',
+        notes:String(data.get('notes')||'').split('\n').map(line=>line.trim()).filter(Boolean)})
+      saved()
+    }catch(problem){setError((problem as Error).message)}finally{setBusy(false)}
+  }
+  return <CountryRecordDrawer title="Return policy & fees" description="Customers see this before they ask for a return, and their refund is worked out from it." busy={busy} guardChanges close={close}>
+    {error&&<AdminNotice error>{error}</AdminNotice>}
+    {!policy?!error&&<AdminSkeleton label="Loading return policy"/>:<form className="market-form adm-policy-form" onSubmit={submit}>
+      <fieldset>
+        <legend>1. Return period</legend>
+        <label>Days the customer has to ask for a return<input name="windowDays" type="number" min={1} max={365} required defaultValue={policy.windowDays}/><small>Counted from the day the order is delivered. Common choice: 14 or 30 days.</small></label>
+      </fieldset>
+      <fieldset>
+        <legend>2. Money taken off the refund</legend>
+        <label>Restocking fee (% of the item price)<input name="restockingPercent" type="number" min={0} max={50} defaultValue={policy.restockingPercent}/><small>Use 0 for no fee.</small></label>
+        <label>Return delivery charge ({symbol} per item returned)<input name="returnShipping" type="number" min={0} step="0.01" defaultValue={(policy.returnShippingPence/100).toFixed(2)}/><small>Use 0 if you pay for returns.</small></label>
+        <label className="adm-check"><input type="checkbox" name="waiveForFaulty" defaultChecked={policy.waiveForFaulty}/><span>No fees when the item arrived damaged, was the wrong item, or was not as described</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>3. Policy points customers read</legend>
+        <label>One point per line<textarea name="notes" rows={5} defaultValue={policy.notes.join('\n')} maxLength={2000}/><small>Short and clear, e.g. “Return unopened items in their original packaging.”</small></label>
+      </fieldset>
+      <div className="market-form-actions"><button type="button" className="adm-button" onClick={close} disabled={busy}>Cancel</button><button className="adm-button-primary" disabled={busy}>{busy?'Saving…':'Save return policy'}</button></div>
+    </form>}
+  </CountryRecordDrawer>
 }

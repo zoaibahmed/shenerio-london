@@ -1,3 +1,4 @@
+import { ReturnPolicyController } from './return-policy.controller';
 import { BagService } from "./bag.service";
 import {EditorialController,PublicEditorialController} from './editorial.controller';
 import { OrderManagementService } from "./order-management.service";
@@ -39,7 +40,7 @@ import { SslcommerzController } from './sslcommerz.controller';
   imports: [
     MongooseModule.forFeature([{ name: "Product", schema: ProductSchema }]),
   ],
-  controllers: [
+  controllers: [ReturnPolicyController, 
     EditorialController,
     PublicEditorialController,
     OrderManagementController,

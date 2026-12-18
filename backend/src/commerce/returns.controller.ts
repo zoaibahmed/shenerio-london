@@ -14,6 +14,7 @@ import { customerOrderEvents, customerRefund } from './customer-order-timeline';
 import { publicBankTransfer } from './finance.service';
 import { ProviderPaymentEvents } from './payments.service';
 import { activeReturnStates } from './commerce-dashboard';
+import { faultyReasons, refundQuote, returnDeadline, returnPolicy, returnReasons, type ReturnReason } from './return-policy';
 
 const transitions: Record<string, string[]> = {
   requested: ['authorise', 'decline'],
@@ -74,7 +75,7 @@ export class ReturnsController {
     const filter = { marketCode:code, ...(!this.markets.reviewWorkspace() || dataset === 'production' ? {sandbox:{$ne:true}} : dataset === 'sandbox' ? {sandbox:true} : {}),...queueFilter(queue),...(caseId?{_id:new Types.ObjectId(caseId)}:{}) };
     const index = Math.min(10000, Math.max(1, Math.trunc(Number(page) || 1)));
     const rows = this.db.collection('order_returns');
-    const projection = { reference:1, orderId:1, productName:1,productId:1,warehouseId:1, quantity:1, status:1, currency:1, sandbox:1, createdAt:1, updatedAt:1, type:1, reason:1, disposition:1,
+    const projection = { reference:1, orderId:1, productName:1,productId:1,warehouseId:1, quantity:1, status:1, currency:1, sandbox:1, createdAt:1, updatedAt:1, type:1, reason:1, reasonCode:1, attachments:1, quote:1, disposition:1,
       ...(financial ? {refundPence:1,settlementReference:1,refundSubmittedAt:1,refundProcessingStatus:1} : {}) };
     const [items,total] = await Promise.all([
       rows.aggregate([
@@ -131,7 +132,7 @@ export class ReturnsController {
   @Post('orders/:id/returns')
   @UseGuards(JwtAuthGuard)
   request(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
-    return this.open(id, body, req.user.sub, {customerId: req.user.sub});
+    return this.open(id, body, req.user.sub, {customerId: req.user.sub}, true);
   }
 
   @Post('admin/orders/:id/returns')
@@ -183,12 +184,21 @@ export class ReturnsController {
     await this.db.collection('audit_logs').insertOne({ kind: 'returns', recordId: returnId, orderId, actor, action, reason, createdAt, ...details }, { session });
   }
 
-  private async open(id: string, body: unknown, actor: string, scope: Record<string,unknown> = {}) {
-    const data = fields(body, ['productId', 'quantity', 'reason', 'type']);
-    const type = choice(data.type, ['return', 'cancel'] as const, 'request type');
+  private async open(id: string, body: unknown, actor: string, scope: Record<string,unknown> = {}, customer = false) {
+    const data = fields(body, ['productId', 'quantity', 'reason', 'type', 'reasonCode', 'attachments']);
+    const type = choice(data.type, customer ? ['return'] as const : ['return', 'cancel'] as const, 'request type');
     const productId = line(data.productId, 'product reference', 60, type === 'return');
     const quantity = type === 'return' ? whole(data.quantity, 'quantity', 1) : 0;
-    const reason = line(data.reason, 'reason', 500);
+    const reasonCode = data.reasonCode === undefined && !customer ? undefined
+      : choice(data.reasonCode, Object.keys(returnReasons) as ReturnReason[], 'reason for the return');
+    const reason = line(data.reason ?? '', 'reason', 500, customer && reasonCode === 'other');
+    const attachmentIds = Array.isArray(data.attachments) ? data.attachments.map(String) : [];
+    if (attachmentIds.length > 5 || attachmentIds.some(value => !Types.ObjectId.isValid(value))) throw new BadRequestException('Add up to 5 photos or videos.');
+    if (customer && reasonCode === 'damaged' && !attachmentIds.length) throw new BadRequestException('Add at least one photo of the damage so we can help quickly.');
+    const files = attachmentIds.length ? await this.db.collection('support_attachments.files')
+      .find({ _id: { $in: attachmentIds.map(value => new Types.ObjectId(value)) }, 'metadata.owner': actor }).toArray() : [];
+    if (files.length !== attachmentIds.length) throw new BadRequestException('One of the photos could not be found. Please add it again.');
+    const attachments = files.map(file => ({ id: String(file._id), mime: file.metadata?.mime, name: file.metadata?.name }));
     const session = await this.db.startSession();
     try {
       let result: { status: string; id?: string } | undefined;
@@ -201,19 +211,28 @@ export class ReturnsController {
         }
         const returns = this.db.collection('order_returns');
         const cases = await returns.find({ orderId: id, status: { $ne: 'declined' }, type }, { session }).toArray();
-        const item = (order.lines || []).find((entry: { productId: string; name: string; qty: number }) => entry.productId === productId);
+        const item = (order.lines || []).find((entry: { productId: string; name: string; qty: number; pricePence?: number }) => entry.productId === productId);
         if (type === 'return' && (!item || quantity + cases.filter(row => row.productId === productId).reduce((sum, row) => sum + row.quantity, 0) > item.qty)) {
           throw new BadRequestException('The requested quantity exceeds the remaining units on the order.');
         }
         if (type === 'cancel' && cases.length) throw new BadRequestException('A cancellation request already exists.');
+        const market = marketCode(String(order.marketCode || order.country || 'GB'));
+        const policy = await returnPolicy(this.db, market);
+        if (customer) {
+          if (!['delivered', 'fulfilled'].includes(order.status)) throw new BadRequestException('You can ask for a return once your order has been delivered.');
+          const deadline = returnDeadline(order, policy);
+          if (deadline && deadline.getTime() < Date.now()) throw new BadRequestException(`The ${policy.windowDays}-day return period for this order has ended. Contact Customer Care if you need help.`);
+        }
+        const quote = type === 'return' && item ? { ...refundQuote(policy, Number(item.pricePence ?? 0), quantity, reasonCode), windowDays: policy.windowDays,
+          restockingPercent: policy.restockingPercent, faulty: reasonCode ? faultyReasons.includes(reasonCode) : false } : undefined;
         // Touch the order to serialize competing requests for overlapping items.
         await orders.updateOne({ _id: order._id }, { $inc: { returnRevision: 1 } }, { session });
         const now = new Date();
         const created = await returns.insertOne({ orderId: id, reference: order.reference, customerId: order.customerId,
-          productId, productName: item?.name ?? '', quantity, type, reason, marketCode: order.marketCode || order.country, currency: order.currency || 'GBP',
+          productId, productName: item?.name ?? '', quantity, type, reason: reason || (reasonCode ? returnReasons[reasonCode] : ''), reasonCode, attachments, quote, marketCode: order.marketCode || order.country, currency: order.currency || 'GBP',
           sandbox: order.sandbox === true, status: 'requested', createdAt: now, updatedAt: now,
         }, { session });
-        await this.audit(session, actor, id, String(created.insertedId), type + '_requested', reason, {marketCode:order.marketCode || order.country});
+        await this.audit(session, actor, id, String(created.insertedId), type + '_requested', reason || (reasonCode ? returnReasons[reasonCode] : type), {marketCode:order.marketCode || order.country});
         if(type==='return')await this.notifications.enqueue(order,'returnUpdated',session,String(created.insertedId)+':requested');
         result = { id: String(created.insertedId), status: 'requested' };
       });

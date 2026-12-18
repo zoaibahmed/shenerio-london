@@ -48,11 +48,11 @@ export default function OrderTrackingTimeline({order}:{order:OrderTracking}) {
       {order.trackingUrl?.startsWith('https://')&&<a className="order-tracking-button" href={order.trackingUrl} rel="noopener noreferrer" target="_blank">Track with {order.courierName||'the courier'}</a>}
       {order.status==='dispatched'&&!order.trackingReference&&<p>The courier has not given a tracking number yet.</p>}
     </div>}
-    {timeline.length>0&&<details className="order-tracking-events"><summary>Full order history</summary><ol>{[...timeline].reverse().map((event,index)=><li key={`${event.status}-${event.time}-${index}`}>
+    {timeline.length>0&&<section className="order-tracking-events"><h4>Order history</h4><ol>{[...timeline].reverse().map((event,index)=><li key={`${event.status}-${event.time}-${index}`}>
       <strong>{labels[event.status] ?? event.status.replaceAll('_',' ')}</strong>
       <time dateTime={event.time}>{format(event.time)} {order.marketCode==='BD'?'Dhaka time':'UK time'}</time>
       {event.location&&<span>{event.location}</span>}
-    </li>)}</ol></details>}
+    </li>)}</ol></section>}
     <p className="order-tracking-help">Questions about this order? <Link className="customer-text-link" to="/contact">Contact Customer Care</Link></p>
   </div>;
 }

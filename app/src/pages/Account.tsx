@@ -16,6 +16,9 @@ import {
   UserRound,
   Camera,
   LogOut,
+  ArrowLeft,
+  RotateCcw,
+  LifeBuoy,
   Truck,
   CircleCheck,
   ShoppingBag,
@@ -23,7 +26,9 @@ import {
 } from "lucide-react";
 import { orderHeadline } from "@/lib/orderStatus";
 import { api } from "@/lib/api";
-import OrderRequest, { type OrderRequestSummary } from "@/components/OrderRequest";
+import type { OrderRequestSummary } from "@/components/OrderRequest";
+import AccountReturns from "@/components/account/AccountReturns";
+import AccountSupport from "@/components/account/AccountSupport";
 import CustomerOrderDetails, {type CustomerOrder} from "@/components/CustomerOrderDetails";
 import BankTransferReport from "@/components/BankTransferReport";
 import type {CustomerBankTransfer} from "@/lib/checkout";
@@ -51,7 +56,7 @@ export default function Account() {
   const [params] = useSearchParams();
   const [orders, setOrders] = useState<Order[]>([]),
     [ordersOwner, setOrdersOwner] = useState(""),
-    [section, setSection] = useState(params.get('section')==='orders'?'Your orders':'Overview'),
+    [section, setSection] = useState(({orders:'Your orders',returns:'Returns & refunds',support:'Support'} as Record<string,string>)[params.get('section')??'']??'Overview'),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [editingAddress,setEditingAddress]=useState<number|null>(null);
@@ -109,18 +114,10 @@ export default function Account() {
                 </div>
                 <strong className="account-order-total">{new Intl.NumberFormat("en-GB", {style:"currency", currency:order.currency || "GBP"}).format(order.totalPence / 100)}</strong>
               </div>
-              {section==="Your orders"?<details className="account-tracking-disclosure" open={openOrder===order.reference} onToggle={event=>{
-                const opened=event.currentTarget.open;
-                setOpenOrder(previous=>opened?order.reference:previous===order.reference?'':previous);
-              }}>
-                <summary>{openOrder===order.reference?'Hide details':'Track order'}</summary>
-                <CustomerOrderDetails order={order}/>
-                {order.bankTransfer&&<BankTransferReport reference={order.reference} transfer={order.bankTransfer}/>}
-                <OrderRequest order={order} onSaved={setNotice}/>
-              </details>:<div className="account-order-overview-row">
+              <div className="account-order-overview-row">
                 <span className={'account-status account-status-'+orderHeadline(order).tone}>{orderHeadline(order).text}</span>
-                <button type="button" className="account-text-button" onClick={()=>{setOpenOrder(order.reference);setSection('Your orders');}}>Track order <ArrowUpRight size={14}/></button>
-              </div>}
+                <button type="button" className="account-view-order" onClick={()=>{setOpenOrder(order.reference);setSection('Your orders');window.scrollTo({top:0,behavior:'smooth'});}}>View order <ArrowUpRight size={14}/></button>
+              </div>
             </div>
           </article>
         ))
@@ -136,6 +133,7 @@ export default function Account() {
       )}
     </div>
   );
+  const selectedOrder = section==="Your orders" ? visibleOrders.find(order=>order.reference===openOrder) : undefined;
   return (
     <div className="account-experience">
       <div className="account-shell">
@@ -183,6 +181,8 @@ export default function Account() {
                 {[
                   ["Overview", UserRound],
                   ["Your orders", Package],
+                  ["Returns & refunds", RotateCcw],
+                  ["Support", LifeBuoy],
                   ["Profile & addresses", MapPin],
                 ].map(([label, Icon]) => {
                   const Symbol = Icon as typeof UserRound;
@@ -192,6 +192,7 @@ export default function Account() {
                       aria-pressed={section === label}
                       onClick={() => {
                         setSection(String(label));
+                        setOpenOrder("");
                         setError("");
                         setNotice("");
                       }}
@@ -207,10 +208,10 @@ export default function Account() {
                   <ArrowUpRight size={14} />
                 </Link>
                 <div className="account-nav-note">
-                  <p>A question for the House?</p>
-                  <Link to="/contact">
-                    Customer Care <ArrowUpRight size={13} />
-                  </Link>
+                  <p>Need help with an order?</p>
+                  <button type="button" className="account-text-button" onClick={()=>setSection("Support")}>
+                    Open a support ticket <ArrowUpRight size={13} />
+                  </button>
                 </div>
               </nav>
               <section className="account-content">
@@ -233,7 +234,8 @@ export default function Account() {
                     <div className="account-quick">
                       <Link to="/shop"><ShoppingBag size={18} strokeWidth={1.4}/><span><strong>Shop</strong><small>Serum and cream</small></span></Link>
                       <button type="button" onClick={() => setSection("Profile & addresses")}><UserRound size={18} strokeWidth={1.4}/><span><strong>Your details</strong><small>{user.email}</small></span></button>
-                      <Link to="/contact"><MessageCircle size={18} strokeWidth={1.4}/><span><strong>Customer Care</strong><small>Questions, returns, help</small></span></Link>
+                      <button type="button" onClick={() => setSection("Returns & refunds")}><RotateCcw size={18} strokeWidth={1.4}/><span><strong>Returns &amp; refunds</strong><small>Return a delivered item</small></span></button>
+                      <button type="button" onClick={() => setSection("Support")}><MessageCircle size={18} strokeWidth={1.4}/><span><strong>Support</strong><small>Chat with our team</small></span></button>
                     </div>
                     <div className="account-section-heading">
                       <h2>Recent orders</h2>
@@ -243,14 +245,32 @@ export default function Account() {
                     </div>
                     {orderList}
                   </>
+                ) : section === "Your orders" && selectedOrder ? (
+                  <div className="account-order-page">
+                    <button type="button" className="support-back account-back" onClick={()=>setOpenOrder("")}><ArrowLeft size={16}/> All your orders</button>
+                    <header className="account-order-page-head">
+                      <div><p className="account-kicker">Order</p><h2>{selectedOrder.reference}</h2><p>{orderSummary(selectedOrder)}</p></div>
+                      <strong>{new Intl.NumberFormat("en-GB", {style:"currency", currency:selectedOrder.currency || "GBP"}).format(selectedOrder.totalPence / 100)}</strong>
+                    </header>
+                    <CustomerOrderDetails order={selectedOrder}/>
+                    {selectedOrder.bankTransfer&&<BankTransferReport reference={selectedOrder.reference} transfer={selectedOrder.bankTransfer}/>}
+                    <div className="account-order-help">
+                      {['delivered','fulfilled'].includes(selectedOrder.status)&&<button type="button" onClick={()=>{setOpenOrder("");setSection("Returns & refunds");}}><RotateCcw size={18} strokeWidth={1.4}/><span><strong>Return an item</strong><small>See our policy and start a return</small></span></button>}
+                      <button type="button" onClick={()=>{setOpenOrder("");setSection("Support");}}><LifeBuoy size={18} strokeWidth={1.4}/><span><strong>Get help with this order</strong><small>Open a support ticket</small></span></button>
+                    </div>
+                  </div>
                 ) : section === "Your orders" ? (
                   <>
                     <h2>Your orders</h2>
                     <p className="account-section-copy">
-                      Open an order to see where it is, delivery details, and to ask for a return.
+                      Choose an order to see where it is and its delivery details.
                     </p>
                     {orderList}
                   </>
+                ) : section === "Returns & refunds" ? (
+                  <AccountReturns/>
+                ) : section === "Support" ? (
+                  <AccountSupport orders={visibleOrders}/>
                 ) : (
                   <>
                     <p className="account-kicker">Your details</p>

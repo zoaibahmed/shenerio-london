@@ -9,6 +9,7 @@ const pages = [
   "Promotions",
   "Contact enquiries",
   "Live chat",
+  "Support tickets",
   "Newsletter",
   "Reviews",
   "Customer media",
@@ -27,7 +28,7 @@ const scope: Record<string, string[]> = {
     (page) =>
       !["System settings", "Staff & permissions", "Audit logs", "Shipping", "Payment methods", "Checkout settings"].includes(page),
   ),
-  ORDER_MANAGER: ["Overview", "Orders", "Returns & refunds", "Reports"],
+  ORDER_MANAGER: ["Overview", "Orders", "Returns & refunds", "Reports", "Support tickets"],
   CONTENT_MANAGER: [
     "Overview",
     "Reviews",
@@ -36,7 +37,7 @@ const scope: Record<string, string[]> = {
     "Announcements",
   "Editorial content",
   ],
-  CUSTOMER_SUPPORT: ["Overview", "Customers", "Contact enquiries", "Live chat"],
+  CUSTOMER_SUPPORT: ["Overview", "Customers", "Contact enquiries", "Live chat", "Support tickets"],
 };
 export function canOpenAdminPage(role: string, page: string) {
   return (

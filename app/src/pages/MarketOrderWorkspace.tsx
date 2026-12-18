@@ -79,6 +79,7 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
   const [list,setList]=useState<{key:string;data?:Result;error?:string}>();
   const [refresh,setRefresh]=useState(0);
   const [orderId,setOrderId]=useState(record?.orderId);
+  const [more,setMore]=useState<MoreKey|'menu'|undefined>(()=>record?.section==='payment'?'payment':record?.section==='shipment'?'courier':undefined);
   const [detail,setDetail]=useState<Order>();
   const [detailError,setDetailError]=useState('');
   const [notice,setNotice]=useState('');
@@ -169,45 +170,35 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
         <AdminPagination page={page} total={result.data.total} limit={result.data.limit} onPage={setPage}/>
       </section>:<AdminEmptyState icon={Package} title="No orders in this view" description={filters.q?'Try a different order or tracking number.':'Choose another view or clear the filters.'}/>}
     </div>
-    {orderId&&<CountryRecordDrawer className="market-order-drawer" title={order?.reference??'Order details'} description={marketNames[market]+(order?' · '+time(order.createdAt):'')} busy={busy} close={()=>{setOrderId(undefined);setDetail(undefined);}}>
+    {orderId&&<CountryRecordDrawer className="market-order-drawer" title={order?.reference??'Order details'} description={marketNames[market]+(order?' · '+time(order.createdAt):'')} busy={busy} close={()=>{setOrderId(undefined);setDetail(undefined);setMore(undefined);}}>
       {detailError&&!order&&<AdminNotice error>{detailError}</AdminNotice>}
       {notice&&<AdminNotice>{notice}</AdminNotice>}
       {!order&&!detailError&&<AdminSkeleton label="Opening order"/>}
       {order&&<div className="market-order-detail">
-        <div className="order-work-summary">
-          <div><small>{order.customerLabel}{order.sandbox?' · Test order':''}</small><strong>{delivery(order)}</strong><p>{payment(order)}</p></div>
-          <strong>{typeof order.totalPence==='number'?adminMoney(order.totalPence,order.currency):order.currency}</strong>
-        </div>
-        <OrderSteps order={order} busy={busy} mayPack={mayPack} mayDispatch={mayDispatch} pickingPath={endpoint+'/'+order._id+'/picking'}
-          change={change} time={time} error={detailError}/>
-        <h3 className="order-more-title">Order details</h3>
-        <section className="order-work-section"><h3>Products ordered</h3><ul className="order-work-items">{order.lines?.map(item=><li key={item.productId}>
+        {more?<OrderMore more={more} setMore={setMore} stock={Boolean(order.stockDisposition&&order.inventoryScheme==='market-lots')} panels={{
+          items:<section><ul className="order-work-items">{order.lines?.map(item=><li key={item.productId}>
           <div className="order-item-identity">{item.image&&<img src={item.image} alt="" width="43" height="49" loading="lazy"/>}<div><strong>{item.name}</strong>{item.sku&&<small>{item.sku}</small>}</div></div>
           <span>{item.qty} {item.qty===1?'unit':'units'}{item.pricePence!==undefined?' · '+adminMoney(item.pricePence,order.currency)+' each':''}</span>
         </li>)}</ul>
           <dl className="settings-facts">{[['Subtotal',order.subtotalPence],['Discount',order.discountPence],['Delivery',order.shippingPence],['Payment fee',order.paymentFeePence],['Tax included',order.taxPence],['Total',order.totalPence]].map(([label,value])=>
             typeof value==='number'&&<div key={String(label)}><dt>{label}</dt><dd>{adminMoney(value,order.currency)}</dd></div>)}</dl>
-        </section>
-        <Disclosure title="Customer and address">
+        </section>,
+          customer:<>
           {can('orders.address')&&<SensitiveAccess title="Confirm your identity to view the address"><OrderAddress path={endpoint+'/'+order._id+'/delivery-address'}/></SensitiveAccess>}
           {!can('orders.address')&&<p>Delivery details are available to authorised order staff.</p>}
-          {can('customers.masked')&&<Disclosure title="View Customer"><SensitiveAccess title="Confirm your identity to view the customer"><CustomerRecord path={endpoint+'/'+order._id+'/customer'}/></SensitiveAccess></Disclosure>}
-        </Disclosure>
-        <Disclosure title="Payment" section="payment" reveal={record?.section==='payment'}>
+          {can('customers.masked')&&<SensitiveAccess title="Confirm your identity to view the customer"><CustomerRecord path={endpoint+'/'+order._id+'/customer'}/></SensitiveAccess>}
+        </>,
+          payment:<>
           {order.paymentMethod&&paymentMethods[order.paymentMethod]&&<p>{paymentMethods[order.paymentMethod]}</p>}
           <p>{payment(order)}{isCod(order)&&order.status==='delivered'&&order.paymentStatus!=='sandbox_collected'?'. Confirm the actual cash collection separately.':''}</p>
           {order.hasPayment&&(can('finance.read')||can('transaction.order')||can('transaction.returns'))&&<button type="button" className="adm-button" onClick={()=>openRecord(market,'Payments',undefined,{orderId:order._id,section:'transaction'})}>View Payment Transaction</button>}
-          {can('finance.read')&&<>
-            <Disclosure title="View Payment Record"><SensitiveAccess title="Confirm your identity to view payment">
-              <PaymentRecord key={order.paymentStatus} path={endpoint+'/'+order._id+'/payment'}/>
-            </SensitiveAccess></Disclosure>
-          </>}
-        </Disclosure>
-        <Disclosure section="packing" title={order.stockDisposition&&order.inventoryScheme==='market-lots'?'Stock set aside for this order':'Packing and delivery'}>
+          {can('finance.read')&&<SensitiveAccess title="Confirm your identity to view payment"><PaymentRecord key={order.paymentStatus} path={endpoint+'/'+order._id+'/payment'}/></SensitiveAccess>}
+        </>,
+          stock:<>
           {order.warehouseName&&<p>Dispatch location: {order.warehouseName}</p>}
           {order.inventoryScheme==='market-lots'&&(mayPack||can('stock.read')||mayDispatch)&&<Packing path={endpoint+'/'+order._id+'/picking'} order={order} enabled={false} busy={busy} change={body=>change('/packing',body)} stockLink={can('stock.read')?stockLink:undefined}/>}
-        </Disclosure>
-        <Disclosure title="Courier and tracking" section="shipment" reveal={record?.section==='shipment'}>
+</>,
+          courier:<>
           {order.courierName&&<p>Courier: {order.courierName}</p>}
           {order.shippingDescription&&<p>{order.shippingDescription}</p>}
           {order.trackingReference&&<p>Tracking number · {order.trackingReference}</p>}
@@ -219,25 +210,68 @@ export default function MarketOrderWorkspace({market,markets,initialTab,shipment
           {order.shipment?.issue&&<AdminNotice error>{order.shipment.issue.note}</AdminNotice>}
           {['dispatched','delivered'].includes(order.status)&&mayDispatch&&<EditTracking order={order} change={body=>change('',body)} busy={busy}/>}
           {!shipments&&(order.packing?.completedAt||['dispatched','delivered'].includes(order.status))&&<button className="adm-text-button" onClick={()=>openRecord(market,'Shipments & tracking',undefined,{orderId:order._id,section:'shipment'})}>Open delivery workspace</button>}
-        </Disclosure>
-        <Disclosure title="Returns and cancellations">
+</>,
+          returns:<>
           {order.requests?.length?<ul>{order.requests.map(request=><li key={request._id}>{request.type==='cancel'?'Cancellation':'Return'} · <StatusBadge value={request.status}/>
             {request.refundPence!==undefined&&<span> · {adminMoney(request.refundPence,order.currency)}</span>}
             {(can('returns.manage')||can('refund.approve'))&&<button className="adm-text-button" onClick={()=>returnLink(request._id)}>Open case</button>}</li>)}</ul>:<p>No requests recorded.</p>}
           {(can('returns.manage')||can('returns.request'))&&<RequestForm order={order} change={body=>change('/returns',body)} busy={busy}/>}
           {mayCancel&&<button className="adm-button-danger" disabled={busy} onClick={async()=>{if(await confirm({title:'Cancel this order?',description:'Any stock held for this order will be released once.',confirmLabel:'Cancel order',destructive:true}))await change('',{status:'cancelled'});}}>Cancel order</button>}
-        </Disclosure>
-        <Disclosure title="Activity history">
+</>,
+          history:<>
           <ol className="market-order-events">{order.events?.map(event=><li key={event._id}><strong>{events[event.action]??(event.action.startsWith('delivery_')?labels[event.action.slice(9)]:undefined)??'Order updated'}</strong><time dateTime={event.createdAt}>{time(event.createdAt)}</time></li>)}<li><strong>Order placed</strong><time dateTime={order.createdAt}>{time(order.createdAt)}</time></li></ol>
-        </Disclosure>
+</>,
+        }}/>:<>
+        <div className="order-work-summary">
+          <div><small>{order.customerLabel}{order.sandbox?' · Test order':''}</small><strong>{delivery(order)}</strong><p>{payment(order)}</p></div>
+          <strong>{typeof order.totalPence==='number'?adminMoney(order.totalPence,order.currency):order.currency}</strong>
+        </div>
+        <OrderSteps order={order} busy={busy} mayPack={mayPack} mayDispatch={mayDispatch} pickingPath={endpoint+'/'+order._id+'/picking'}
+          change={change} time={time} error={detailError}/>
+        {!more&&<button type="button" className="order-more-open" onClick={()=>setMore('menu')}>
+          <span><strong>Additional details</strong><small>Products, customer, payment, courier, returns and history</small></span><ArrowRight size={16} aria-hidden="true"/>
+        </button>}
+        </>}
       </div>}
     </CountryRecordDrawer>}
   </div>;
 }
 
+type MoreKey='items'|'customer'|'payment'|'stock'|'courier'|'returns'|'history';
+const moreChoices:{key:MoreKey;title:string;text:string}[]=[
+  {key:'items',title:'Products and totals',text:'What was ordered, prices, delivery and total'},
+  {key:'customer',title:'Customer and address',text:'Who ordered and where it goes'},
+  {key:'payment',title:'Payment',text:'How it was paid and the payment record'},
+  {key:'stock',title:'Stock for this order',text:'Which stock was set aside'},
+  {key:'courier',title:'Courier and tracking',text:'Booking, tracking number and handover'},
+  {key:'returns',title:'Returns and cancellations',text:'Requests from the customer and cancelling'},
+  {key:'history',title:'Activity history',text:'Everything that happened, with times'},
+];
+function OrderMore({more,setMore,panels,stock}:{more:MoreKey|'menu';setMore:(value:MoreKey|'menu'|undefined)=>void;panels:Record<MoreKey,ReactNode>;stock:boolean}){
+  const chosen=moreChoices.find(choice=>choice.key===more);
+  return <section className="order-more" aria-live="polite">
+    <div className="order-more-bar">
+      <button type="button" className="adm-text-button" onClick={()=>setMore(chosen?'menu':undefined)}>← {chosen?'All details':'Back to order steps'}</button>
+      {chosen&&<button type="button" className="adm-text-button" onClick={()=>setMore(undefined)}>Back to order steps</button>}
+    </div>
+    {chosen?<>
+      <h3>{chosen.title}</h3>
+      <div className="order-more-panel">{panels[chosen.key]}</div>
+    </>:<>
+      <h3>Which details do you need?</h3>
+      <div className="order-more-grid">{moreChoices.filter(choice=>stock||choice.key!=='stock').map(choice=><button type="button" key={choice.key} onClick={()=>setMore(choice.key)}>
+        <strong>{choice.title}</strong><small>{choice.text}</small><ArrowRight size={15} aria-hidden="true"/>
+      </button>)}</div>
+    </>}
+  </section>;
+}
+
 function Disclosure({title,reveal=false,section,children}:{title:string;reveal?:boolean;section?:string;children:ReactNode}){
   const [opened,setOpened]=useState(reveal);
-  return <details className="order-work-section" data-order-section={section} open={opened||reveal} onToggle={event=>setOpened(event.currentTarget.open)}><summary>{title}</summary>{(opened||reveal)&&children}</details>;
+  return <div className="order-reveal" data-order-section={section} data-open={opened||reveal}>
+    <button type="button" className="order-reveal-toggle" aria-expanded={opened||reveal} onClick={()=>setOpened(value=>!value)}>{opened||reveal?'Hide: ':''}{title}</button>
+    {(opened||reveal)&&<div className="order-reveal-body">{children}</div>}
+  </div>;
 }
 
 function Packing({path,order,enabled,busy,change,stockLink}:{path:string;order:Order;enabled:boolean;busy:boolean;change:(body:unknown)=>Promise<void>;stockLink?:(focus:MarketRecordFocus)=>void}){
