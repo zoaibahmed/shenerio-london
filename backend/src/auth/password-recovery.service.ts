@@ -123,4 +123,23 @@ export class PasswordRecoveryService {
       return { status: 'password_updated' };
     } finally { await session.endSession(); }
   }
+  /** A signed-in person changes their own password. Other sessions are signed out. */
+  async change(userId: string, sessionId: unknown, current: unknown, next: unknown) {
+    if (typeof current !== 'string' || !current || current.length > 200) throw new BadRequestException('Enter your current password.');
+    if (typeof next !== 'string' || next.length < 12 || Buffer.byteLength(next, 'utf8') > 72) throw new BadRequestException('Use a new password of at least 12 characters.');
+    if (next === current) throw new BadRequestException('Choose a new password that is different from your current one.');
+    const users = this.db.collection('users');
+    const user = await users.findOne({ _id: new Types.ObjectId(userId) }, { projection: { password: 1 } });
+    if (!user?.password || !await bcrypt.compare(current, String(user.password))) throw new BadRequestException('Your current password is not correct.');
+    const passwordHash = await bcrypt.hash(next, 12), now = new Date(), session = await this.db.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await users.updateOne({ _id: user._id }, { $set: { password: passwordHash, passwordChangedAt: now } }, { session });
+        await this.db.collection('sessions').deleteMany({ userId, ...(sessionId ? { _id: { $ne: sessionId as Types.ObjectId } } : {}) }, { session });
+        await this.db.collection('password_resets').updateMany({ userId, used: false }, { $set: { used: true, invalidatedAt: now } }, { session });
+        await this.db.collection('audit_logs').insertOne({ kind: 'security', recordId: userId, action: 'password_changed', actor: userId, createdAt: now }, { session });
+      });
+      return { status: 'password_updated' };
+    } finally { await session.endSession(); }
+  }
 }

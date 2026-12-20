@@ -267,3 +267,5 @@
   }
 }
 
+.admin-shell .settings-group li>button{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px;width:100%;text-align:left!important}
+.admin-shell .settings-group li>button>span{display:grid;gap:2px;justify-items:start;text-align:left}

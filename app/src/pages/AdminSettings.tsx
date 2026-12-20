@@ -70,19 +70,20 @@ function overviewStatus(item:{page:string;market?:MarketCode},s:Summary) {
   const ready = (id:string)=>s.markets.some(market=>state(id,market.code)==='ready');
   const live = (code:MarketCode) => s.markets.some(market=>market.code===code&&market.liveCheckout);
   switch(item.page) {
+    case 'Change password': return 'Keep your account safe';
     case 'Business information': return s.company.value.address ? 'Registered address saved' : 'Registered address needed';
     case 'Support contact': return s.support.value.supportEmail && s.support.value.supportPhone ? 'Business contacts saved' : 'Support details needed';
     case 'Market configuration': return live(item.market!)?'Card checkout live':'Live checkout closed';
     case 'Checkout settings': return s.checkout.revision?'Preferences saved':'Using store defaults';
     case 'Payment methods': {
       const uk=s.stripe.checkoutEnabled?'UK Stripe live':s.stripe.account?'UK Stripe verified':s.stripe.saved?'UK Stripe verification needed':'UK Stripe not connected';
-      return uk+' · Bangladesh provider pending';
+      return uk;
     }
     case 'Bank transfer': return s.bank.draft?'UK draft saved · checkout closed':'UK bank details needed';
     case 'Cash on delivery': return state('cod','BD')==='missing'?'Bangladesh · approval needed':'Bangladesh collection settings recorded';
-    case 'Warehouses': return ['GB','BD'].filter(code=>state('warehouse',code as MarketCode)==='ready').length+' of 2 countries have an approved dispatch address';
+    case 'Warehouses': return state('warehouse','GB')==='ready'?'Pickup address saved':'Pickup address needed';
     case 'Courier management':
-    case 'Shipping': return 'UK '+(state('shipping','GB')==='missing'?'needs setup':'has services')+' · Bangladesh '+(state('shipping','BD')==='missing'?'needs setup':'has services');
+    case 'Shipping': return state('shipping','GB')==='missing'?'Needs setup':'Delivery services saved';
     case 'Notifications': return mailStatus(s.sender);
     case 'Notification preferences': {
       const total=(s.notifications.value.events as string[]).length;
@@ -116,7 +117,7 @@ export default function AdminSettings({ open,canDiagnose }:{open:(page:string,ma
   },[attempt]);
   return <div className="settings-workspace">
     <div className="settings-intro">
-      <div><h2>Manage the store</h2><p>Review what’s saved, complete approvals and choose the country for each local setting.</p></div>
+      <div><h2>Store settings</h2><p>Everything your store needs, in one place. Open a setting to view or change it.</p></div>
       <button type="button" className="adm-button" onClick={()=>open('Launch readiness')}>See launch readiness <ArrowRight size={16}/></button>
     </div>
     {error&&<AdminNotice error>{error} <button type="button" className="adm-text-button" onClick={()=>{setError('');setAttempt(n=>n+1);}}>Reload status</button></AdminNotice>}

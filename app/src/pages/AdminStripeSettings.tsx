@@ -6,7 +6,6 @@ import CountryRecordDrawer from '@/components/admin/CountryRecordDrawer';
 import PasswordField from '@/components/PasswordField';
 import { OwnerPasswordField } from '@/components/admin/OwnerConfirmationFields';
 import { api, apiBase } from '@/lib/api';
-import { hasRecentVerification } from '@/lib/recentVerification';
 import './AdminStripeSettings.css';
 
 type Mode = 'test' | 'live';
@@ -43,7 +42,6 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [verificationRequired, setVerificationRequired] = useState(false);
   const [fieldError, setFieldError] = useState<{name:string;message:string}>();
   const [refresh, setRefresh] = useState(0);
   const configureButton = useRef<HTMLButtonElement>(null);
@@ -60,7 +58,6 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
   : current.recoveryNeeded ? 'The saved keys cannot be opened. Restore the server encryption key or update the Stripe keys.' : '');
   const connected=Boolean(current?.account&&!current.recoveryNeeded);
   const notificationsVerified=Boolean(current?.webhookVerifiedAt&&!current.recoveryNeeded);
-  const connectionLabel=connected?'Verified with Stripe':current?.saved?'Keys saved · check connection':'Not connected';
 
   useEffect(() => {
     const request = new AbortController();
@@ -83,7 +80,6 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
   function configure(action:'keys'|'replace'='keys') {
     setError('');
     setNotice('');
-    setVerificationRequired(!hasRecentVerification());
     setFieldError(undefined);
     setPanel(action);
   }
@@ -99,7 +95,6 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
     } catch (failure) {
       const reason = failure as Error & { code?: string };
       if (reason.code === 'STEP_UP_REQUIRED') {
-        setVerificationRequired(true);
         setError('Your verification expired. Enter your current password to continue.');
       } else {
         setError(reason.message);
@@ -124,7 +119,7 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
       { name: 'apiKey', invalid: !new RegExp('^(sk|rk)_'+mode+'_[A-Za-z0-9_]{12,240}$').test(input.apiKey), message: 'Enter a secret key beginning with sk_'+mode+'_ or rk_'+mode+'_.' },
       { name: 'signingSecret', invalid: (input.signingSecret.match(/whsec_/g)?.length ?? 0)>1, message: 'Paste the webhook signing secret once.' },
       { name: 'signingSecret', invalid: !/^whsec_[A-Za-z0-9_]{12,240}$/.test(input.signingSecret), message: 'Enter the signing secret beginning with whsec_ from this mode’s Stripe webhook.' },
-      { name: 'password', invalid: verificationRequired && !input.password, message: 'Enter your current owner password to save the keys.' },
+      { name: 'password', invalid: !input.password, message: 'Enter your current password to save the keys.' },
     ].find(field => field.invalid);
     if (invalid) {
       setFieldError(invalid);
@@ -134,7 +129,7 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
     setFieldError(undefined);
     void perform(panel==='replace'?'/replace-account':'', 'POST', { ...input, publishableKey: input.publishableKey || undefined, password: input.password || undefined }, () => {
       setPanel(undefined);
-      setNotice(panel==='replace'?'The new Test account is verified. Connect its payment notifications next.':'Keys saved securely. Check the connection next.');
+      setNotice(panel==='replace'?'The new test account is verified. Check payment updates next.':'Keys saved securely. Now press Check connection.');
     });
   }
   function toggle(event: FormEvent<HTMLFormElement>) {
@@ -216,35 +211,45 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
         </details>}
       </div>
     </> : error ? <button type="button" className="adm-button" onClick={() => { setError(''); setRefresh(value => value + 1); }}>Retry</button> : <AdminSkeleton label="Loading card payment status" />}
-    {(panel === 'keys'||panel==='replace') && <CountryRecordDrawer title={panel==='replace'?'Replace Test account':'Configure Stripe'} description="United Kingdom · GBP" busy={busy} close={() => { setPanel(undefined); setError(''); }} guardChanges
+    {(panel === 'keys'||panel==='replace') && <CountryRecordDrawer title={panel==='replace'?'Replace Stripe test account':'Configure Stripe payments'} description={'Securely connect your payment account · United Kingdom · GBP'} busy={busy} close={() => { setPanel(undefined); setError(''); }} guardChanges
       className="stripe-setup-drawer" focusAfterClose={() => configureButton.current ?? stripeHeading.current}>
-      {modes}
-      <section className="stripe-form-section" aria-labelledby="stripe-connect-heading"><h3 id="stripe-connect-heading"><span>1</span> Connect Stripe</h3><p>{connectionLabel}{connected&&current?.account?.displayName?' · '+current.account.displayName:''}</p></section>
-      {!canEnter&&current&&<div className="stripe-setup-block"><strong>{mode==='live'?'Live setup unavailable here':'Stripe setup unavailable'}</strong><p>{blocker}</p>
-        {mode==='live'&&<button type="button" className="adm-button-primary" onClick={()=>select('test')}>Use Test Mode</button>}
+      {testStore && <div className="stripe-modal-modes">
+        {modes}
+        <p>{mode === 'test' ? 'Test mode: try payments without charging real money.' : 'Live mode: accept payments from real customers.'}</p>
+      </div>}
+      {!canEnter&&current&&<div className="stripe-setup-block"><strong>{mode==='live'?'Live setup is not available here':'Stripe setup is not available'}</strong><p>{blocker}</p>
+        {mode==='live'&&testStore&&<button type="button" className="adm-button-primary" onClick={()=>select('test')}>Use test mode</button>}
       </div>}
       {error && <AdminNotice error>{error}</AdminNotice>}
       {canEnter&&current ? <form ref={keyForm} className="market-form stripe-key-form" autoComplete="off" noValidate onSubmit={save} onInput={()=>setFieldError(undefined)}>
-        <fieldset key={mode} disabled={busy}>
-          <legend className="stripe-step-heading"><span>2</span> Enter payment keys</legend>
-          {panel==='replace'&&<p>Use keys and a notification signing secret from the new UK Test account. Older payments and refunds stay with the previous merchant.</p>}
-          <label>{modeLabel(mode)} Publishable Key <small>Optional for hosted Checkout</small>
+        <fieldset key={mode} disabled={busy} className="stripe-modal-section">
+          <legend><span>A</span> Stripe keys</legend>
+          <p className="stripe-modal-help">In Stripe, open Developers → API keys{mode==='test'?' (with Test mode on)':''}. Copy both keys below.{current.saved?' Saved keys are never shown again — paste them only if you want to change them.':''}</p>
+          {panel==='replace'&&<p className="stripe-modal-help">Use keys from the new test account. Older payments and refunds stay with the previous account.</p>}
+          <label>Publishable key <small>starts with pk_{mode}_</small>
             <input name="publishableKey" placeholder={'pk_' + mode + '_…'} autoComplete="off" spellCheck={false} maxLength={250} aria-invalid={fieldError?.name==='publishableKey'} aria-describedby={fieldError?.name==='publishableKey'?'stripe-publishable-error':undefined} />
             {fieldError?.name==='publishableKey'&&<span className="account-field-error" id="stripe-publishable-error" role="alert">{fieldError.message}</span>}
           </label>
-          <PasswordField name="apiKey" label={modeLabel(mode) + ' Secret Key'} visibilityLabel="Stripe secret key" placeholder={'sk_' + mode + '_…'} maxLength={250} autoComplete="off" required
-            help="Use the secret key for the selected mode." error={fieldError?.name==='apiKey'?fieldError.message:undefined} />
-          <PasswordField name="signingSecret" label={modeLabel(mode) + ' Webhook Signing Secret'} visibilityLabel="webhook signing secret" placeholder="whsec_…" maxLength={250} autoComplete="off" required
-            help="Copy this from the Stripe endpoint or CLI listener sending events to this store." error={fieldError?.name==='signingSecret'?fieldError.message:undefined} />
-          {verificationRequired && <OwnerPasswordField name="password" label="Current owner password" />}
+          <PasswordField name="apiKey" label="Secret key" visibilityLabel="Stripe secret key" placeholder={'sk_' + mode + '_…'} maxLength={250} autoComplete="off" required
+            help={'Starts with sk_'+mode+'_ (or rk_'+mode+'_ for a restricted key). Keep it private.'} error={fieldError?.name==='apiKey'?fieldError.message:undefined} />
+        </fieldset>
+        <fieldset disabled={busy} className="stripe-modal-section">
+          <legend><span>B</span> Payment updates from Stripe</legend>
+          <p className="stripe-modal-help">Stripe uses this connection to tell SHENERIO when a payment succeeds, fails or is refunded. In Stripe, open Developers → Webhooks, add this address, then copy its signing secret below.</p>
+          {current.webhookUrl && <div className="stripe-step-code"><code>{current.webhookUrl}</code>
+            <button type="button" className="adm-button" onClick={() => void navigator.clipboard?.writeText(current.webhookUrl ?? '')}>Copy address</button></div>}
+          <PasswordField name="signingSecret" label="Signing secret" visibilityLabel="webhook signing secret" placeholder="whsec_…" maxLength={250} autoComplete="off" required
+            help="Starts with whsec_. Shown in Stripe after you add the address." error={fieldError?.name==='signingSecret'?fieldError.message:undefined} />
+        </fieldset>
+        <fieldset disabled={busy} className="stripe-modal-section">
+          <legend><span>C</span> Confirm it’s you</legend>
+          <OwnerPasswordField name="password" label="Your current password" />
+          <p className="stripe-modal-help">Confirm your identity to save payment settings.</p>
           {fieldError?.name==='password'&&<p className="account-field-error" role="alert">{fieldError.message}</p>}
         </fieldset>
-        <section className="stripe-form-section" aria-labelledby="stripe-verify-heading"><h3 id="stripe-verify-heading"><span>3</span> Verify connection</h3>
-          <p>{panel==='replace'?'We’ll verify the new Test account before saving. Then verify its payment notifications.':'After saving, check the connection and verify payment notifications on Payment Setup.'}</p>
-        </section>
-        <div className="country-row-actions">
+        <div className="stripe-modal-footer">
           <Dialog.Close asChild><button type="button" className="adm-button" disabled={busy}>Cancel</button></Dialog.Close>
-          <button type="submit" className="adm-button-primary" disabled={busy}><LockKeyhole size={15} aria-hidden="true" />{busy?'Saving…':panel==='replace'?'Verify and Replace Test Account':'Save Keys Securely'}</button>
+          <button type="submit" className="adm-button-primary" disabled={busy}><LockKeyhole size={15} aria-hidden="true" />{busy?'Saving…':panel==='replace'?'Verify and replace account':'Save keys securely'}</button>
         </div>
       </form> : !current&&!error&&<AdminSkeleton label="Loading selected mode" />}
     </CountryRecordDrawer>}

@@ -1,3 +1,4 @@
+import ChangePassword from '@/components/admin/ChangePassword';
 import AdminProductCatalog from "@/components/admin/AdminProductCatalog";
 import {Link} from "react-router";
 import { useAuth } from "@/context/AuthContext";
@@ -416,6 +417,7 @@ export default function Admin() {
               </details>}
             </>
             : settingsPages[currentPage] ? <SettingsForm panel={settingsPages[currentPage]}/>
+            : currentPage === 'Change password' ? <ChangePassword/>
             : currentPage === 'Bank transfer' ? <AdminBankTransfer/>
             : currentPage === 'Technical integrations' || currentPage === 'Diagnostics' ? <SettingsIntegrations open={openSettings} market={currentPage==='Diagnostics'?diagnosticsMarket:undefined}/>
             : ['Staff & permissions','Security','Roles'].includes(currentPage) ? <StaffPanel securityOnly={currentPage==='Security'} rolesOnly={currentPage==='Roles'}/>
