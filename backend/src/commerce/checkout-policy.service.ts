@@ -3,7 +3,7 @@ import {InjectConnection} from '@nestjs/mongoose';
 import {Connection,ClientSession} from 'mongoose';
 import {deliveryAmount,discountAmount} from './pricing';
 import { MarketService } from './market.service';
-import { marketCode, markets, sandboxCheckoutEnabled, validPostalCode } from './markets';
+import { marketCode, markets, sandboxCheckoutEnabled, simpleCourierId, validPostalCode } from './markets';
 import { StoreSettingsService } from './store-settings.service';
 import { postalKey, servesArea } from './market-delivery';
 import { StripeSettings } from './stripe-settings.service';
@@ -21,31 +21,31 @@ export class CheckoutPolicyService{
   private async sslcommerzTestAvailable(code:'GB'|'BD',local:Awaited<ReturnType<MarketService['settings']>>,session?:ClientSession) {
     return code==='BD'&&this.sandbox()&&local?.sandbox===true&&Boolean(local.deliveryPolicy)&&Boolean(await this.sslcommerz?.testAvailable(session));
   }
-  async ukActivationChecks(local:Awaited<ReturnType<MarketService['settings']>>) {
-    const [readiness,mail,notifications,storeReady]=await Promise.all([
-      this.markets.launchReadiness('GB'),this.notifications.setupStatus(),this.store.get('notifications'),this.ukLaunchRequirements(local),
+  /** What the UK store must have saved before real card payments can be taken. */
+  private async ukStoreChecks(local:Awaited<ReturnType<MarketService['settings']>>,session?:ClientSession) {
+    const [policies,business,warehouses,notifications,mail]=await Promise.all([
+      this.db.collection<{_id:string;publishedAt:Date}>('store_policies').countDocuments({_id:{$in:['terms','privacy','returns']},publishedAt:{$type:'date'}},{session}),
+      this.store.get('business',session),this.markets.warehouses('GB',session),this.store.get('notifications',session),this.notifications.setupStatus(),
     ]);
-    return {storeReady,prices:readiness.checks.some(check=>check.id==='prices'&&check.state==='ready'),
-      stock:readiness.checks.some(check=>check.id==='stock'&&check.state==='ready'),
+    const dispatch=warehouses.filter(row=>this.markets.canDispatchWarehouse(row));
+    const policy=local?.deliveryPolicy;
+    const delivery=policy?.services.length
+      ? policy.services.some(service=>service.active&&dispatch.some(row=>row.code===service.warehouseId)&&policy.couriers.some(courier=>courier.id===service.courierId&&courier.active))
+      : Boolean(local?.delivery&&dispatch.length);
+    return {delivery,address:Boolean(business.value.address),contact:Boolean(business.value.supportEmail&&business.value.supportPhone),policies:policies===3,
+      tax:local?.taxApproval?.treatment==='inclusive'&&typeof local.taxApproval.rateBasisPoints==='number',
       notifications:mail.domainVerified&&Boolean(mail.launchDeliveryVerifiedAt)&&['placed','paymentConfirmed'].every(event=>notifications.value.events.includes(event as 'placed'|'paymentConfirmed'))};
+  }
+  async ukActivationChecks(local:Awaited<ReturnType<MarketService['settings']>>) {
+    const [readiness,checks]=await Promise.all([this.markets.launchReadiness('GB'),this.ukStoreChecks(local)]);
+    const ready=(id:string)=>readiness.checks.some(check=>check.id===id&&check.state==='ready');
+    return {prices:ready('prices'),stock:ready('stock'),...checks};
   }
   async liveCardAvailable(code:'GB'|'BD',local:Awaited<ReturnType<MarketService['settings']>>,session?:ClientSession) {
     return code==='GB'&&await this.stripe?.liveAvailable(session)&&await this.ukLaunchRequirements(local,session);
   }
   async ukLaunchRequirements(local:Awaited<ReturnType<MarketService['settings']>>,session?:ClientSession){
-    if(this.sandbox()||local?.sandbox!==false||!local.deliveryPolicy||local.taxApproval?.treatment!=='inclusive'||typeof local.taxApproval.rateBasisPoints!=='number')return false;
-    const code='GB';
-    const policies=await this.db.collection<{_id:string;publishedAt:Date}>('store_policies').countDocuments({_id:{$in:['terms','privacy','returns']},publishedAt:{$type:'date'}},{session});
-    const business=await this.store.get('business',session);
-    const warehouses=await this.markets.warehouses(code,session);
-    const policy=local.deliveryPolicy;
-    const deliveryReady=policy.services.some(service=>service.active&&
-      warehouses.some(row=>row.code===service.warehouseId&&this.markets.canDispatchWarehouse(row))&&
-      policy.couriers.some(courier=>courier.id===service.courierId&&courier.active));
-    if(!deliveryReady||policies!==3||!business.value.address||!business.value.supportEmail||!business.value.supportPhone||
-      business.value.website?.replace(/\/$/,'')!==process.env.STRIPE_STOREFRONT_URL?.replace(/\/$/,''))return false;
-    const [notificationSettings,mail]=await Promise.all([this.store.get('notifications',session),this.notifications.setupStatus()]);
-    return mail.domainVerified&&Boolean(mail.launchDeliveryVerifiedAt)&&['placed','paymentConfirmed'].every(event=>notificationSettings.value.events.includes(event as 'placed'|'paymentConfirmed'));
+    return !this.sandbox()&&local?.sandbox===false&&Object.values(await this.ukStoreChecks(local,session)).every(Boolean);
   }
   country(value:unknown){const code=String(value||'').trim().toUpperCase();if(!/^[A-Z]{2}$/.test(code))throw new BadRequestException('Choose a delivery country');return code==='UK'?'GB':code;}
   async settings(session?:ClientSession){
@@ -99,7 +99,7 @@ export class CheckoutPolicyService{
       const { warehouses } = await this.markets.availableWarehouses(code, []);
       const names = local?.deliveryPolicy && (local.deliveryPolicy.services.length || !local.delivery) ? local.deliveryPolicy.services.filter(service => service.active && warehouses.some(row => row.code === service.warehouseId) && local.deliveryPolicy?.couriers.some(courier => courier.id === service.courierId && courier.active)).map(service => service.name) :
         local?.delivery && warehouses.length ? [local.delivery.name] : [];
-      destinations[code] = local?.sandbox && this.sandbox() ? names.map(name => name + ' · sandbox only') : await this.liveCardAvailable(code,local)?names:[];
+      destinations[code] = local?.sandbox && this.sandbox() ? names : await this.liveCardAvailable(code,local)?names:[];
     }
     return {
       currency: 'GBP',
@@ -115,8 +115,8 @@ export class CheckoutPolicyService{
     const managed = await this.markets.managed(country, session);
     const local = managed ? await this.markets.settings(country, session) : null;
     const liveCard=await this.liveCardAvailable(country,local,session);
-    if (managed && lines.some(line => line.pricePence === null)) throw new BadRequestException('Local product prices are awaiting approval for ' + markets[country].name + '. Checkout is unavailable.');
-    if (managed && !liveCard && (!local?.sandbox || !(local.deliveryPolicy || local.delivery) || !this.sandbox())) throw new BadRequestException('Delivery and payment setup is incomplete for ' + markets[country].name + '. Checkout is unavailable.');
+    if (managed && lines.some(line => line.pricePence === null)) throw new BadRequestException('A product in your bag has no price for ' + markets[country].name + ' yet.');
+    if (managed && !liveCard && (!local?.sandbox || !(local.deliveryPolicy || local.delivery) || !this.sandbox())) throw new BadRequestException('Checkout is not open for ' + markets[country].name + ' yet. Please try again later.');
     if (strict && managed && !validPostalCode(country, selection.postalCode || '')) throw new BadRequestException(country === 'BD' ? 'Enter a four-digit Bangladesh postal code.' : 'Enter a valid UK postcode.');
     if(lines.some(line=>line.unavailable===true||(typeof line.available==='number'&&line.qty>line.available)))throw new BadRequestException('Availability changed. Please review your bag before continuing.');
     const subtotalPence=lines.reduce((sum,line)=>sum+line.pricePence*line.qty,0);
@@ -130,6 +130,7 @@ export class CheckoutPolicyService{
     const weighed=lines.every(line=>Number.isSafeInteger(line.weightGrams)&&line.weightGrams>0);
     const weight=weighed?lines.reduce((total,line)=>total+line.weightGrams*line.qty,0):null;
     const postal=postalKey(selection.postalCode);
+    let simpleWarehouse: string|undefined;
     const deliveryMethods: {id:string;name:string;amountPence:number;sandbox:boolean;estimate?:string}[] = [];
     // Saving a courier alone must not switch off the simple delivery price; that only gives way to configured services.
     const localPolicy = local?.deliveryPolicy?.services.length || !local?.delivery ? local?.deliveryPolicy : undefined;
@@ -143,7 +144,10 @@ export class CheckoutPolicyService{
         deliveryMethods.push({ id: service.id, name: service.name, estimate: service.estimate, amountPence: service.rate, sandbox: !liveCard });
       }
     } else if (managed && local?.delivery) {
-      deliveryMethods.push({id:'local-sandbox',name:local.delivery.name + ' · sandbox only',estimate:local.delivery.estimate,amountPence:local.delivery.rate,sandbox:true});
+      const { warehouses } = await this.markets.availableWarehouses(country, lines, session);
+      if (!warehouses.length && lines.length) throw new BadRequestException('No one warehouse can send all the items in your bag. Try reducing the quantity or ordering the items separately.');
+      simpleWarehouse = warehouses[0]?.code;
+      deliveryMethods.push({id:'standard',name:local.delivery.name,estimate:local.delivery.estimate,amountPence:local.delivery.rate,sandbox:!liveCard});
     } else if(delivery.revision){
       if(delivery.value.countries.some(code=>code===country))for(const service of delivery.value.services){
         if(!service.active||service.country!==country||subtotalPence<service.min||
@@ -187,7 +191,7 @@ export class CheckoutPolicyService{
     const sandboxCard=this.sandbox()&&(managed ? local?.sandbox === true : (await this.store.get('payment',session)).value.sandboxCard);
     const bank=country==='GB'&&managed&&local?.sandbox===true&&Boolean(selectedService)?await this.finance.bankPreview(session):null;
     const codEligible=this.sandbox() && codEnabled && codArea && codService && merchandise >= minimum && (maximum === null || merchandise <= maximum);
-    const codReason=!codEnabled?'Cash on delivery awaits an approved market configuration.':!codArea?'Cash on delivery is unavailable for this postal area.':!codService?'Choose a delivery service that supports cash on delivery.':!codEligible?'This order does not meet the configured COD limits.':'Sandbox only. No shipment or cash collection.';
+    const codReason=!codEnabled?'Cash on delivery is not available.':!codArea?'Cash on delivery is unavailable for this postal area.':!codService?'Choose a delivery service that supports cash on delivery.':!codEligible?'This order does not meet the configured COD limits.':'Pay in cash when your order arrives.';
     if(strict&&((method==='card'&&!liveCard)||(method!=='card'&&!this.sandbox())))throw new BadRequestException('This payment method is unavailable.');
     if(strict&&method==='sandbox'&&!sandboxCard)throw new BadRequestException('Sandbox card testing is disabled.');
     if(strict&&method==='stripe_test'&&!stripeTest)throw new BadRequestException('Stripe test checkout is unavailable for this market.');
@@ -200,8 +204,9 @@ export class CheckoutPolicyService{
     const rate=liveCard?local!.taxApproval!.rateBasisPoints:0;
     const taxPence=Math.round(totalPence*rate/(10000+rate));
     const courier = localPolicy?.couriers.find(row => row.id === selectedService?.courierId);
-    const fulfilment = strict && selectedService && courier ? { warehouseId: selectedService.warehouseId, courierId: courier.id, courierName: courier.name, trackingTemplate: courier.trackingTemplate,estimate:selectedService.estimate } : undefined;
-    return {lines,subtotalPence,discountPence,shippingPence,paymentFeePence,taxPence,taxConfigured:liveCard,totalPence,shippingMethod:shipping?.id||'',shippingDescription:shipping?.name||'No delivery option available',deliveryMethods,country,currency:markets[country].currency,sandbox:!liveCard,paymentMethods:{card:{enabled:liveCard,reason:liveCard?'Pay securely with Stripe.':'Live card payments await an authorised provider.'},sandbox:{enabled:sandboxCard},bank:{enabled:Boolean(bank)},cod:{enabled:codEnabled,eligible:codEligible,reason:codReason,feePence:fee,terms:codEligible ? localCod?.terms : undefined}},
+    const fulfilment = strict && selectedService && courier ? { warehouseId: selectedService.warehouseId, courierId: courier.id, courierName: courier.name, trackingTemplate: courier.trackingTemplate,estimate:selectedService.estimate }
+      : strict && shipping && simpleWarehouse && local?.delivery ? { warehouseId: simpleWarehouse, courierId: simpleCourierId, courierName: local.delivery.courier, trackingTemplate: '', estimate: local.delivery.estimate } : undefined;
+    return {lines,subtotalPence,discountPence,shippingPence,paymentFeePence,taxPence,taxConfigured:liveCard,totalPence,shippingMethod:shipping?.id||'',shippingDescription:shipping?.name||'No delivery option available',deliveryMethods,country,currency:markets[country].currency,sandbox:!liveCard,paymentMethods:{card:{enabled:liveCard,reason:liveCard?'Pay securely with Stripe.':'Card payments are not available right now.'},sandbox:{enabled:sandboxCard},bank:{enabled:Boolean(bank)},cod:{enabled:codEnabled,eligible:codEligible,reason:codReason,feePence:fee,terms:codEligible ? localCod?.terms : undefined}},
       ...(strict&&method==='BANK_TRANSFER'&&bank?{bankTerms:{instructions:bank.instructions,holdHours:bank.holdHours}}:{}),fulfilment,
       canPlace:!!shipping&&(cod?codEligible:method==='card'?liveCard:method==='stripe_test'?stripeTest:
         method===sslcommerzTest?localGatewayTest:method==='BANK_TRANSFER'?Boolean(bank):sandboxCard)};

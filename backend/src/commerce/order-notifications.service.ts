@@ -15,7 +15,7 @@ const subject: Record<Event, string> = {
   trackingUpdated: 'Tracking details updated', delivered: 'Delivery confirmed', cancelled: 'Order cancelled', returnUpdated:'Return update', refundCompleted: 'Refund confirmed',
 };
 const address = /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/;
-type LaunchMail={_id:'GB';version:string;owner:string;release:string;sender:string;codeHash?:string;attempts:number;sentAt:Date;verifiedAt?:Date};
+type LaunchMail={_id:'GB';version:string;owner:string;sender:string;codeHash?:string;attempts:number;sentAt:Date;verifiedAt?:Date};
 
 @Injectable()
 export class OrderNotifications {
@@ -47,8 +47,7 @@ export class OrderNotifications {
     const deliveryAccepted = await this.db.collection('order_notification_jobs').findOne({
       status:'accepted_by_mail_server', isolated:{$ne:true}, sender:configuredSender ?? null,
     },{sort:{updatedAt:-1},projection:{updatedAt:1}});
-    const release=process.env.SHENERIO_RELEASE_ID;
-    const verified=domainVerified&&release?await this.launchMail().findOne({_id:'GB',sender:configuredSender,release,verifiedAt:{$type:'date'}},{projection:{verifiedAt:1}}):null;
+    const verified=domainVerified?await this.launchMail().findOne({_id:'GB',sender:configuredSender,verifiedAt:{$type:'date'}},{projection:{verifiedAt:1}}):null;
     return {mailConfigured, configuredSender, domainVerified, senderMatches, deliveryAcceptedAt:deliveryAccepted?.updatedAt,launchDeliveryVerifiedAt:verified?.verifiedAt};
   }
 
@@ -59,43 +58,47 @@ export class OrderNotifications {
   }
 
   async sendLaunchCheck(owner:{sub:string;email:string}) {
-    const release=process.env.SHENERIO_RELEASE_ID;
-    if(process.env.NODE_ENV!=='production'||!release||!address.test(owner.email))throw new ForbiddenException('Verify delivery from the production owner account.');
+    if(process.env.NODE_ENV!=='production'||!address.test(owner.email))throw new ForbiddenException('Order emails are checked on the live store by the owner.');
     const {domainVerified,configuredSender,launchDeliveryVerifiedAt}=await this.setupStatus();
-    if(!domainVerified||!configuredSender||!this.transport)throw new ServiceUnavailableException('Verify the configured order sender before sending a launch email.');
+    if(!domainVerified||!configuredSender||!this.transport)throw new ServiceUnavailableException('Order emails are not set up on the server yet.');
     if(launchDeliveryVerifiedAt)return {verified:true};
     const now=new Date(),version=randomUUID(),code=String(randomInt(0,1_000_000)).padStart(6,'0');
     try {
-      await this.launchMail().replaceOne({_id:'GB',sentAt:{$lt:new Date(+now-60_000)}},{version,owner:owner.sub,release,sender:configuredSender,
+      await this.launchMail().replaceOne({_id:'GB',sentAt:{$lt:new Date(+now-60_000)}},{version,owner:owner.sub,sender:configuredSender,
         codeHash:this.launchCode(version,code),attempts:0,sentAt:now},{upsert:true});
     } catch(error) {
-      if((error as {code?:number}).code===11000)throw new ConflictException('Wait one minute before requesting another launch email.');
+      if((error as {code?:number}).code===11000)throw new ConflictException('Wait one minute before sending another code.');
       throw error;
     }
     try {
-      const sent=await this.transport.sendMail({from:configuredSender,to:owner.email,subject:'SHENERIO launch email verification',
-        text:'Enter this code in Store Readiness within ten minutes to confirm delivery.\n\n'+code});
+      const sent=await this.transport.sendMail({from:configuredSender,to:owner.email,subject:'SHENERIO order email check',
+        text:'Enter this code in Payment Setup within ten minutes to confirm that order emails arrive.\n\n'+code});
       if(!sent.accepted.length)throw new Error('Sender rejected');
     } catch {
       await this.launchMail().deleteOne({_id:'GB',version});
-      throw new ServiceUnavailableException('The mail provider did not accept the launch message. Check Order Emails.');
+      throw new ServiceUnavailableException('The email could not be sent. Check the email settings on the server.');
     }
     return {sent:true};
   }
 
   async verifyLaunchCheck(owner:string,code:unknown) {
-    if(typeof code!=='string'||!/^\d{6}$/.test(code))throw new BadRequestException('Enter the six-digit code from your launch email.');
+    if(typeof code!=='string'||!/^\d{6}$/.test(code))throw new BadRequestException('Enter the six-digit code from the email.');
     const {domainVerified,configuredSender}=await this.setupStatus();
     if(process.env.NODE_ENV!=='production'||!domainVerified||!configuredSender)throw new ForbiddenException('Verify the configured order sender first.');
-    const row=await this.launchMail().findOne({_id:'GB',owner,release:process.env.SHENERIO_RELEASE_ID,sender:configuredSender,codeHash:{$exists:true}});
-    if(!row)throw new BadRequestException('Request a new launch email.');
+    const row=await this.launchMail().findOne({_id:'GB',owner,sender:configuredSender,codeHash:{$exists:true}});
+    if(!row)throw new BadRequestException('Send a new code first.');
     const valid={_id:'GB' as const,version:row.version,codeHash:{$exists:true},attempts:{$lt:5},sentAt:{$gt:new Date(Date.now()-10*60_000)}};
     const verified=await this.launchMail().updateOne({...valid,codeHash:this.launchCode(row.version,code)},
       {$set:{verifiedAt:new Date()},$unset:{codeHash:''}});
     if(!verified.matchedCount){
       await this.launchMail().updateOne(valid,{$inc:{attempts:1}});
-      throw new BadRequestException('The code is invalid or expired. Request a new launch email if needed.');
+      throw new BadRequestException('The code is wrong or has expired. Send a new one if needed.');
     }
+    // Card customers must receive these two emails, so switch them on with the confirmed sender.
+    const {value}=await this.settings.get('notifications');
+    const events=[...new Set([...value.events,'placed','paymentConfirmed'])];
+    if(events.length!==value.events.length)await this.db.collection<{_id:string}>('commerce_settings').updateOne({_id:'operations-notifications'},
+      {$set:{value:{...value,events},updatedAt:new Date(),updatedBy:owner},$inc:{revision:1}},{upsert:true});
     return {verified:true};
   }
 

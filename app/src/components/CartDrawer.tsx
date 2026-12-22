@@ -58,8 +58,7 @@ export default function CartDrawer() {
           </div>
           <Dialog.Description className="store-bag-description">
             Your bag is saved securely. Availability and pricing are checked by
-            the shopping service. Checkout currently supports sandbox tests
-            only.
+            our shop as you go.
           </Dialog.Description>
           <div className="store-bag-lines">
             {loading ? <p role="status">Opening your saved bag…</p> : !lines.length ? (
@@ -165,8 +164,7 @@ export default function CartDrawer() {
                 <strong>{formatPrice(subtotal, currency)}</strong>
               </div>
               <p>
-                Final delivery terms await approval. Sandbox checkout takes no
-                payment.
+                Delivery is added at checkout, before you pay.
               </p>
               <Link
                 className="store-flow-button"

@@ -71,3 +71,8 @@
 .stripe-modal-section{grid-template-columns:minmax(0,1fr)!important}
 .stripe-modal-section>*{grid-column:1/-1!important;max-width:none!important}
 .stripe-modal-section label small{display:inline;margin-left:8px}
+
+.stripe-events{margin:8px 0}
+.stripe-events summary{cursor:pointer;color:#7a2f45;font-size:13.5px}
+.stripe-events ul{margin:8px 0 0;padding-left:18px;font-size:13px}
+.stripe-events code{overflow-wrap:anywhere}

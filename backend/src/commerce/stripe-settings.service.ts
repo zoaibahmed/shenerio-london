@@ -1,4 +1,4 @@
-import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, InternalServerErrorException, NotFoundException, ServiceUnavailableException, UnauthorizedException, UnprocessableEntityException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, InternalServerErrorException, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException, UnauthorizedException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
 import { randomUUID } from 'node:crypto';
@@ -15,8 +15,7 @@ export type StripeMode = 'test'|'live';
 type AccountCheck = {accountId:string;country:string|null;chargesEnabled:boolean;payoutsEnabled:boolean;detailsSubmitted?:boolean;displayName?:string;checkedAt:Date;
   gbpDefaultBank?:'present'|'missing'|'unavailable'};
 type Settings = {_id:StripeMode;version:string;apiKey?:Encrypted;publishableKey?:Encrypted;signingSecret:Encrypted;updatedAt:Date;account?:AccountCheck;accountId?:string;
-  webhookVerifiedAt?:Date;enabledAt?:Date;revokedAt?:Date;previousSigning?:{secret:Encrypted;expiresAt:Date}};
-type LaunchApproval={_id:'GB';release:string;merchantAccountId:string;credentialVersion:string;reference:string;approvedBy:string;approvedAt:Date};
+  confirmedAccountId?:string;webhookVerifiedAt?:Date;enabledAt?:Date;revokedAt?:Date;previousSigning?:{secret:Encrypted;expiresAt:Date}};
 
 const secretKeyPattern = (mode:StripeMode) => new RegExp('^(sk|rk)_'+mode+'_[A-Za-z0-9_]{12,240}$');
 const hasMultiplePrefixes = (value:string, prefix:RegExp) => (value.match(prefix)?.length ?? 0)>1;
@@ -55,8 +54,25 @@ export function stripeMode(value:string):StripeMode {
 }
 
 @Injectable()
-export class StripeSettings {
+export class StripeSettings implements OnModuleInit, OnModuleDestroy {
   constructor(@InjectConnection() private readonly db:Connection) {}
+  private refresh?:ReturnType<typeof setInterval>;
+  onModuleInit() {
+    if(process.env.NODE_ENV!=='production')return;
+    this.refresh=setInterval(()=>void this.refreshLiveAccount(),12*3600_000);
+    this.refresh.unref();
+    void this.refreshLiveAccount();
+  }
+  onModuleDestroy(){clearInterval(this.refresh);}
+  /** Card payments need an account check from the last 7 days. Renew it so checkout does not close by itself. */
+  private async refreshLiveAccount() {
+    try {
+      const row=await this.store().findOne({_id:'live'});
+      if(!row?.apiKey||row.revokedAt||!this.approvedLiveMerchant(row))return;
+      const account=await this.client(row).accounts.retrieveCurrent();
+      if(account.id===row.accountId)await this.store().updateOne({_id:'live',version:row.version},{$set:{account:checkedAccount(account)}});
+    } catch { /* The last successful check stays in use until it expires. */ }
+  }
   private store() { return this.db.collection<Settings>('stripe_credentials'); }
   async activity(mode:StripeMode) {
     const events=await this.db.collection('audit_logs').find({marketCode:'GB',$or:[
@@ -114,52 +130,20 @@ export class StripeSettings {
   }
 
   private launchApproved() {
-    return this.modeAllowed('live')&&this.releaseReviewed()&&process.env.STRIPE_LIVE_CHECKOUT_APPROVED==='true'
-      && process.env.STRIPE_PROVIDER_REHEARSAL_VERIFIED==='true'&&Boolean(this.storefrontOrigin()&&this.webhookOrigin()&&encryptionKey());
+    return this.modeAllowed('live')&&process.env.STRIPE_LIVE_CHECKOUT_APPROVED==='true'&&Boolean(this.storefrontOrigin()&&this.webhookOrigin()&&encryptionKey());
   }
 
-  private releaseReviewed() {
-    return Boolean(process.env.SHENERIO_RELEASE_ID&&process.env.SHENERIO_RELEASE_ID===process.env.SHENERIO_RELEASE_EVIDENCE_ID);
-  }
-
+  /** The owner confirms the account by name in Payment Setup. A server setting can also pin it to one account. */
   private approvedLiveMerchant(row:Settings|null|undefined) {
-    const expected=process.env.STRIPE_APPROVED_LIVE_ACCOUNT_ID;
-    return Boolean(expected&&/^acct_[A-Za-z0-9]+$/.test(expected)&&row?.account?.accountId===expected);
-  }
-
-  private approvalStore(){return this.db.collection<LaunchApproval>('market_launch_approvals');}
-
-  private approval(row:Settings|null,session?:ClientSession) {
-    if(!row?.accountId||!process.env.SHENERIO_RELEASE_ID)return null;
-    return this.approvalStore().findOne({_id:'GB',release:process.env.SHENERIO_RELEASE_ID,merchantAccountId:row.accountId,credentialVersion:row.version},{session});
-  }
-
-  async approveLaunch(actor:string,reference:string,expectedVersion:string) {
-    await this.db.transaction(async session=>{
-      const row=await this.store().findOne({_id:'live',version:expectedVersion},{session});
-      if(!this.launchApproved()||!row?.accountId||!this.usable(row)||!this.approvedLiveMerchant(row))
-        throw new ConflictException('Complete the release and Stripe checks before approving UK checkout.');
-      const approval:LaunchApproval={_id:'GB',release:process.env.SHENERIO_RELEASE_ID!,merchantAccountId:row.accountId,
-        credentialVersion:row.version,reference,approvedBy:actor,approvedAt:new Date()};
-      await this.approvalStore().replaceOne({_id:'GB'},approval,{upsert:true,session});
-      await this.store().updateOne({_id:'live',version:row.version},{$unset:{enabledAt:''}},{session});
-      await this.db.collection('audit_logs').insertOne({kind:'settings',marketCode:'GB',action:'owner_launch_approved',actor,
-        release:approval.release,reference,createdAt:approval.approvedAt},{session});
-    });
-  }
-
-  async pauseLaunch(actor:string) {
-    await this.db.transaction(async session=>{
-      await this.approvalStore().deleteOne({_id:'GB'},{session});
-      await this.store().updateOne({_id:'live'},{$unset:{enabledAt:''}},{session});
-      await this.db.collection('audit_logs').insertOne({kind:'settings',marketCode:'GB',action:'owner_launch_paused',actor,createdAt:new Date()},{session});
-    });
+    const pinned=process.env.STRIPE_APPROVED_LIVE_ACCOUNT_ID;
+    const account=row?.account?.accountId;
+    return Boolean(account&&row?.accountId===account&&row.confirmedAccountId===account&&(!pinned||pinned===account));
   }
 
   async liveAvailable(session?:ClientSession) {
     if(!this.launchApproved())return false;
     const row=await this.store().findOne({_id:'live'},{session});
-    if(!row?.apiKey||!row.enabledAt||!this.usable(row)||!this.approvedLiveMerchant(row)||!await this.approval(row,session))return false;
+    if(!row?.apiKey||!row.enabledAt||!this.usable(row)||!this.approvedLiveMerchant(row))return false;
     try {open(row.apiKey,'live:api');open(row.signingSecret,'live:webhook');return true;}
     catch {return false;}
   }
@@ -180,23 +164,21 @@ export class StripeSettings {
     const allowed=this.modeAllowed(mode);
     let recoveryNeeded=false;
     if(row?.apiKey&&allowed)try {open(row.apiKey,mode+':api');open(row.signingSecret,mode+':webhook');}catch{recoveryNeeded=true;}
-    const approval=mode==='live'?await this.approval(row):null;
     const launchEligible=mode==='live'&&this.launchApproved()&&this.usable(row)&&this.approvedLiveMerchant(row)&&!recoveryNeeded;
     return {mode,storageReady:Boolean(encryptionKey()),allowed,saved:Boolean(row?.apiKey),publishableSaved:Boolean(row?.publishableKey),
       signingSecretSaved:Boolean(row?.signingSecret),website:this.storefrontOrigin(),updatedAt:row?.updatedAt,revokedAt:row?.revokedAt,
       recoveryNeeded,accountBound:Boolean(row?.accountId),canReplaceAccount:mode==='test'&&allowed&&Boolean(row?.accountId)&&!this.testWorkspace(),
       account:row?.account?{country:row.account.country,chargesEnabled:row.account.chargesEnabled,payoutsEnabled:row.account.payoutsEnabled,
         detailsSubmitted:row.account.detailsSubmitted,displayName:row.account.displayName,checkedAt:row.account.checkedAt,gbpDefaultBank:row.account.gbpDefaultBank}:undefined,
-      webhookVerifiedAt:row?.webhookVerifiedAt,canEnable:launchEligible&&Boolean(approval),launchEligible,
-      ...(mode==='live'?{credentialVersion:row?.version,launchApproval:approval?{date:approval.approvedAt,release:approval.release,reference:approval.reference}:null}:{}),
+      webhookVerifiedAt:row?.webhookVerifiedAt,canEnable:launchEligible,
+      ...(mode==='live'?{accountConfirmed:this.approvedLiveMerchant(row),accountReference:row?.account?.accountId.slice(-6)}:{}),
       enabledByOwner:mode==='live'&&Boolean(row?.enabledAt),checkoutEnabled:mode==='live'&&await this.liveAvailable(),testCheckoutReady:mode==='test'&&await this.testAvailable(),
       testCheckoutEnvironmentReady:mode==='test'&&Boolean(this.storefrontOrigin('test')),
       delivery:origin?'https':mode==='test'&&allowed&&process.env.NODE_ENV!=='production'?'cli':'unconfigured',
       ...(mode==='live'?{launchChecks:{production:allowed,approvedMerchant:this.approvedLiveMerchant(row),merchant:!!row?.account&&!recoveryNeeded&&!row.revokedAt&&row.account.country==='GB'&&row.account.detailsSubmitted===true&&row.account.chargesEnabled&&row.account.payoutsEnabled&&+row.account.checkedAt>Date.now()-7*86400000,
         signedUpdates:Boolean(row?.webhookVerifiedAt&&!row.revokedAt),secureStorage:Boolean(encryptionKey())&&!recoveryNeeded,
         payoutBank:row?.account?.gbpDefaultBank!=='missing',
-        publicWebsite:Boolean(this.storefrontOrigin()),publicEndpoint:Boolean(origin),rehearsal:process.env.STRIPE_PROVIDER_REHEARSAL_VERIFIED==='true',
-        releaseEvidence:this.releaseReviewed(),ownerApproval:Boolean(approval),serverApproval:process.env.STRIPE_LIVE_CHECKOUT_APPROVED==='true'}}:{}),
+        publicWebsite:Boolean(this.storefrontOrigin()),publicEndpoint:Boolean(origin),serverApproval:process.env.STRIPE_LIVE_CHECKOUT_APPROVED==='true'}}:{}),
       ...(origin?{webhookUrl:origin+'/api/v1/payment-events/GB/stripe'+(mode==='test'?'/test':'')}:{})};
   }
 
@@ -225,6 +207,7 @@ export class StripeSettings {
         const previous=await this.store().findOne({_id:mode},{session});
         const previousSigning=previous?.signingSecret&&!previous.revokedAt?{secret:previous.signingSecret,expiresAt:new Date(Date.now()+600_000)}:undefined;
         await this.store().replaceOne({_id:mode},{...row,accountId:previous?.accountId??previous?.account?.accountId,
+          ...(previous?.confirmedAccountId?{confirmedAccountId:previous.confirmedAccountId}:{}),
           publishableKey:row.publishableKey??previous?.publishableKey,
           ...(previousSigning?{previousSigning}:{})},{upsert:true,session});
         await this.db.collection('audit_logs').insertOne({action:'stripe_credentials_updated',kind:'settings',marketCode:'GB',recordId:mode,actor,createdAt:row.updatedAt},{session});
@@ -291,15 +274,46 @@ export class StripeSettings {
       await this.db.collection('audit_logs').insertOne({action:'stripe_connection_verification_failed',kind:'settings',marketCode:'GB',recordId:mode,actor,code,requestId,createdAt:new Date()});
       throw failure;
     }
-    if(mode==='live'&&(!process.env.STRIPE_APPROVED_LIVE_ACCOUNT_ID||account.id!==process.env.STRIPE_APPROVED_LIVE_ACCOUNT_ID))
-      throw new ForbiddenException('These credentials must belong to the approved SHENERIO Live merchant.');
-    if(row.accountId&&row.accountId!==account.id)throw new BadRequestException(mode==='test'?'These keys belong to another merchant. Use Replace Test account to keep the two accounts separate.':'Use keys for the approved Live merchant account.');
+    if(mode==='live'&&process.env.STRIPE_APPROVED_LIVE_ACCOUNT_ID&&account.id!==process.env.STRIPE_APPROVED_LIVE_ACCOUNT_ID)
+      throw new ForbiddenException('These keys belong to a different Stripe account from the one approved for SHENERIO.');
+    // Until the owner confirms a live account, keys pasted from the wrong account can simply be replaced.
+    const bound=mode==='live'?row.confirmedAccountId:row.accountId;
+    if(bound&&bound!==account.id)throw new BadRequestException(mode==='test'?'These keys belong to another merchant. Use Replace Test account to keep the two accounts separate.':'Use keys for the approved Live merchant account.');
     await this.db.transaction(async session=>{
       const saved=await this.store().updateOne({_id:mode,version:row.version,revokedAt:{$exists:false}},{$set:{accountId:account.id,account:checkedAccount(account)}},{session});
       if(!saved.matchedCount)throw new BadRequestException('Stripe settings changed. Check the current connection again.');
       await this.db.collection('audit_logs').insertOne({action:'stripe_connection_verified',kind:'settings',marketCode:'GB',recordId:mode,actor,createdAt:new Date()},{session});
     });
     return this.status(mode);
+  }
+
+  async confirmAccount(actor:string,reference:unknown) {
+    if(!this.modeAllowed('live'))throw new ForbiddenException('Live settings are available only in production.');
+    const row=await this.store().findOne({_id:'live'});
+    if(!row?.account||row.accountId!==row.account.accountId)throw new BadRequestException('Press Check connection first.');
+    const account=row.account.accountId;
+    if(reference!==account.slice(-6))throw new ConflictException('The Stripe account changed. Check the connection again.');
+    await this.db.transaction(async session=>{
+      const saved=await this.store().updateOne({_id:'live',version:row.version,accountId:account},{$set:{confirmedAccountId:account}},{session});
+      if(!saved.matchedCount)throw new ConflictException('Stripe settings changed. Check the connection again.');
+      await this.db.collection('audit_logs').insertOne({action:'stripe_account_confirmed',kind:'settings',marketCode:'GB',recordId:'live',actor,merchant:account,createdAt:new Date()},{session});
+    });
+    return this.status('live');
+  }
+
+  /** Opens and immediately closes an unpaid Stripe page, so Stripe sends one real signed update. No card is involved. */
+  async requestLiveUpdate() {
+    if(!this.modeAllowed('live'))throw new ForbiddenException('Live settings are available only in production.');
+    const row=await this.store().findOne({_id:'live'});
+    const origin=this.storefrontOrigin();
+    if(!row||!origin||!this.approvedLiveMerchant(row))throw new BadRequestException('Check the connection and confirm your Stripe account first.');
+    if(!row.webhookVerifiedAt)try {
+      const stripe=this.client(row);
+      const page=await stripe.checkout.sessions.create({mode:'payment',line_items:[{quantity:1,price_data:{currency:'gbp',unit_amount:100,product_data:{name:'SHENERIO connection check'}}}],
+        success_url:origin+'/',cancel_url:origin+'/'});
+      await stripe.checkout.sessions.expire(page.id);
+    } catch(error) {throw connectionError(error,'live');}
+    return this.status('live');
   }
 
   private async verifiedEvent(mode:StripeMode,body:Buffer,signature:string) {
@@ -318,7 +332,7 @@ export class StripeSettings {
     if(event.livemode!==(mode==='live'))throw new UnauthorizedException('The Stripe event mode does not match this endpoint.');
     if(event.account&&event.account!==row.accountId)throw new UnauthorizedException('This event belongs to a different Stripe account.');
     if(mode==='live'&&currentSecret&&!this.approvedLiveMerchant(row))
-      throw new UnauthorizedException('Verify the approved Stripe account before accepting updates with this signing secret.');
+      throw new UnauthorizedException('Confirm the Stripe account before accepting updates with this signing secret.');
     return {row,event,currentSecret};
   }
 

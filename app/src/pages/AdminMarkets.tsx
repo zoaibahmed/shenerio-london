@@ -58,7 +58,7 @@ function MarketSummary({ data, onSelect }: { data: Snapshot; onSelect?: () => vo
       {metrics&&<><Metric label="Orders today" value={count.format(metrics.placedToday??0)}/><Metric label="Open orders" value={count.format(metrics.fulfilment)}/></>}
       {data.stockVisible&&<Metric label="Ready across warehouses" value={count.format(products.reduce((total,row)=>total+row.available,0))}/>}
     </dl>}
-    {!metrics&&!data.stockVisible&&<p>Select Launch readiness to review the setup for this market.</p>}
+    {!metrics&&!data.stockVisible&&<p>Open Store Readiness to review the setup for this market.</p>}
   </article>;
 }
 const inventoryFilters = {
@@ -129,7 +129,7 @@ export default function AdminMarkets({ selection, access, select, view, navigate
     {success && <AdminNotice>{success}</AdminNotice>}
     {selection === 'all' ? <>
       <div className="final-dashboard-banner"><div><h2>Your store at a glance</h2><p>See confirmed sales by country and open the work that needs your attention.</p></div></div>
-      {rows.some(row=>row.testData)&&<p className="market-review-notice">Test store. Sandbox orders are excluded from confirmed sales.</p>}
+      {rows.some(row=>row.testData)&&<p className="market-review-notice">Test store. Test orders are not counted as sales.</p>}
       <div className="market-summary-grid">{rows.map(row => <MarketSummary key={row.code} data={row} onSelect={() => select(row.code)}/>)}</div>
       {work}
       {access.owner && rows.some(row => row.products.some(product => product.planned && !product.inciStatus)) && <Section title="Confirmed client information">
@@ -158,7 +158,7 @@ export default function AdminMarkets({ selection, access, select, view, navigate
       {['Shipping','Courier management','Market configuration','Taxes & currency'].includes(view) && <MarketConfiguration data={data} view={view} owner={access.owner} busy={busy} mutate={mutate} error={error} readiness={()=>openMarketPage(data.code,'Launch readiness')}/>}
       {view === 'Shipping' && data.incomplete.some(item=>/warehouse|courier|delivery/i.test(item)) && <SetupPath title="Set up delivery" steps={['Verify the dispatch warehouse','Add the approved courier','Configure service areas and charges','Verify and enable the delivery service']} action={()=>navigate('Warehouses')} actionLabel="Open warehouses"/>}
       {view === 'Payment methods' && <div className="market-workspace">
-        {data.code==='GB'&&access.owner?<AdminStripeSettings testStore={data.testData} openActivity={()=>openMarketPage(data.code,'Payments')}/>:<>
+        {data.code==='GB'&&access.owner?<AdminStripeSettings testStore={data.testData} open={openMarketPage} openActivity={()=>openMarketPage(data.code,'Payments')}/>:<>
           {access.owner&&data.code==='BD'&&<AdminSslcommerzSettings/>}
           <MarketPayments data={data} openCOD={()=>navigate('Cash on delivery')}/>
         </>}
@@ -565,37 +565,37 @@ function MarketConfiguration({data,view,owner,busy,mutate,error,readiness}:{data
   const endpoint='/admin/markets/'+data.code;
   const revision=data.settings?.policyRevision??0;
   const draft=data.taxDraft;
-  return <div className="market-workspace"><Section title={tax?'Tax treatment':'Local market availability'}>
-    <p>{tax?'Record the treatment confirmed by your adviser. Checkout can only use an approved setting.':'Review this country’s readiness for customer orders.'}</p>
+  return <div className="market-workspace"><Section title={tax?'Tax treatment':'Is this country ready?'}>
+    <p>{tax?'Prices include any VAT. Save your rate (0% if you are not VAT registered), then confirm it. Ask your accountant if you are unsure.':'Review this country’s readiness for customer orders.'}</p>
     {tax?<><dl className="country-stock-stats">
       <Metric label="Country and currency" value={data.name+' · '+data.currency}/>
       <Metric label="Approval" value={data.taxStatus}/>
-      <Metric label="Approved rule" value={data.taxApproval?data.taxApproval.rateBasisPoints/100+'% included in prices':'Pending adviser confirmation'}/>
+      <Metric label="Approved rule" value={data.taxApproval?data.taxApproval.rateBasisPoints/100+'% included in prices':'Not confirmed yet'}/>
       <Metric label="Used at checkout" value={data.taxInCheckout?'Yes':'No'}/>
     </dl>
       {data.taxApproval&&<p>Approval {data.taxApproval.reference} · {date(data.taxApproval.approvedAt)}</p>}
-      <div className="country-row-actions">{owner&&<button className="adm-button-primary" type="button" onClick={()=>setEditor('draft')}>Edit tax draft</button>}
-        {owner&&data.code==='GB'&&draft.treatment==='inclusive'&&draft.rateBasisPoints!==null&&<button className="adm-button" type="button" onClick={()=>setEditor('approve')}>Record tax approval</button>}</div>
+      <div className="country-row-actions">{owner&&<button className="adm-button-primary" type="button" onClick={()=>setEditor('draft')}>Set VAT rate</button>}
+        {owner&&data.code==='GB'&&draft.treatment==='inclusive'&&draft.rateBasisPoints!==null&&<button className="adm-button" type="button" onClick={()=>setEditor('approve')}>Confirm VAT rate</button>}</div>
       {draft.treatment!=='unconfirmed'&&<p>Saved draft · {draft.treatment==='inclusive'?'Tax inclusive':'Tax exclusive'}{draft.rateBasisPoints!==null?' · '+draft.rateBasisPoints/100+'%':''}</p>}
     </>:<>
       <dl className="country-stock-stats"><Metric label="Country" value={data.name}/><Metric label="Checkout currency" value={data.currency}/>
         <Metric label="Approved dispatch locations" value={data.warehouses.filter(row=>row.active&&row.dispatchEnabled!==false&&row.addressConfirmed&&!row.developmentOnly).length}/>
         <Metric label="Enabled delivery services" value={data.settings?.deliveryPolicy?.services.filter(row=>row.active).length??0}/></dl>
-      <div className="settings-actions"><button type="button" className="adm-button-primary" onClick={readiness}>Review launch readiness</button>
+      <div className="settings-actions"><button type="button" className="adm-button-primary" onClick={readiness}>See what is left to do</button>
       {owner&&data.testData&&<button className="adm-button" type="button" onClick={()=>setEditor('review')}>Manage test checkout</button>}</div></>}
-    {editor&&<CountryRecordDrawer title={editor==='draft'?'Edit tax draft':editor==='approve'?'Record tax approval':'Test checkout'} description={data.name+' · '+data.currency} close={()=>setEditor(undefined)} busy={busy} guardChanges className="final-edit-drawer">
+    {editor&&<CountryRecordDrawer title={editor==='draft'?'Set VAT rate':editor==='approve'?'Confirm VAT rate':'Test checkout'} description={data.name+' · '+data.currency} close={()=>setEditor(undefined)} busy={busy} guardChanges className="final-edit-drawer">
       {error&&<AdminNotice error>{error}</AdminNotice>}
       <MarketForm button={editor==='approve'?'Confirm approval':'Save changes'} busy={busy} cancel action={async form=>{
         const saved=editor==='approve'?await mutate(endpoint+'/tax/approve','POST',{policyRevision:revision,reference:form.get('reference'),ownerPassword:form.get('ownerPassword')}):
           await mutate(endpoint+'/settings'+(editor==='draft'?'/draft':''),'PATCH',{ownerPassword:form.get('ownerPassword')||undefined,sandbox:editor==='review'?form.has('sandbox'):data.settings?.sandbox===true,
-            reason:form.get('reason')||'Saved tax draft for adviser review',policyRevision:revision,...(editor==='draft'?{taxDraft:{rateBasisPoints:form.get('taxRate')===''?null:Math.round(Number(form.get('taxRate'))*100),treatment:form.get('taxTreatment'),notes:form.get('taxNotes')}}:{})});
+            reason:form.get('reason')||'Saved VAT rate',policyRevision:revision,...(editor==='draft'?{taxDraft:{rateBasisPoints:form.get('taxRate')===''?null:Math.round(Number(form.get('taxRate'))*100),treatment:form.get('taxTreatment'),notes:form.get('taxNotes')}}:{})});
         if(saved)setEditor(undefined);
         return saved;
       }}>
-        {editor==='draft'?<><label>Draft tax rate (%)<input name="taxRate" type="number" min="0" max="100" step="0.01" defaultValue={draft.rateBasisPoints===null?'':draft.rateBasisPoints/100}/></label>
-          <label>Draft price treatment<select name="taxTreatment" defaultValue={draft.treatment}><option value="unconfirmed">Awaiting advice</option><option value="inclusive">Tax inclusive</option><option value="exclusive">Tax exclusive</option></select></label>
-          <label>Adviser notes<textarea name="taxNotes" rows={2} maxLength={1000} defaultValue={draft.notes}/></label></>:
-          editor==='approve'?<><p>Approve {(draft.rateBasisPoints??0)/100}% tax included in future UK checkout prices. Only proceed after adviser confirmation.</p><ChangeReasonField label="Adviser approval reference" name="reference" maxLength={150}/></>:
+        {editor==='draft'?<><label>VAT rate included in your prices (%)<input name="taxRate" type="number" min="0" max="100" step="0.01" defaultValue={draft.rateBasisPoints===null?'':draft.rateBasisPoints/100}/></label>
+          <label>How prices are shown<select name="taxTreatment" defaultValue={draft.treatment}><option value="unconfirmed">Not decided yet</option><option value="inclusive">Prices include VAT (or no VAT)</option><option value="exclusive">VAT is added on top (not supported at checkout)</option></select></label>
+          <label>Notes (optional)<textarea name="taxNotes" rows={2} maxLength={1000} defaultValue={draft.notes}/></label></>:
+          editor==='approve'?<><p>Confirm that {(draft.rateBasisPoints??0)/100}% VAT is included in your UK prices.</p><ChangeReasonField label="Who confirmed this? (for example, your accountant or “Not VAT registered”)" name="reference" maxLength={150}/></>:
           <label className="market-checkbox"><input name="sandbox" type="checkbox" defaultChecked={data.settings?.sandbox===true}/> Enable test checkout</label>}
         {editor==='review'&&<ReasonField/>}{editor!=='draft'&&<OwnerPasswordField/>}
       </MarketForm>
@@ -622,7 +622,7 @@ function MarketPayments({ data, openCOD }: {data:Snapshot;openCOD:()=>void}) {
       <p>UK card payments are managed in Stripe setup.</p>
       <p>Currency · {data.currency}</p>
       <ul className="market-payment-grid">{methods.map(method => <li key={method}><ShoppingBag size={16}/><div><strong>{method}</strong><p>Awaiting merchant approval</p><p>Requires a verified provider and merchant account.</p></div></li>)}</ul>
-      <p>{data.testData&&data.sandboxConfigured?'Sandbox checkout is available for eligible orders. ':''}Payments awaiting launch approval are unavailable to customers.</p>
+      <p>These methods are not available to customers yet.</p>
     </Section>
   </div>;
 }

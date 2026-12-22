@@ -77,11 +77,9 @@ async function verify(browser){
     }
     await navigate('Store Settings');
     await page.getByRole('button',{name:/see launch readiness/i}).click();
-    await expect(page.getByText('Checkout readiness',{exact:true})).toBeVisible();
-    await expect(page.getByRole('button',{name:'Record launch approval'})).toHaveCount(0);
     const policy=await context.request.get(site+'/api/v1/admin/markets/GB/launch-readiness');
     assert.equal((await policy.json()).launchControl.enabled,false);
-    assert.equal((await context.request.post(site+'/api/v1/admin/markets/GB/launch-control',{headers:{origin:site},data:{action:'approve'}})).status(),403);
+    assert.equal((await context.request.post(site+'/api/v1/admin/markets/GB/launch-control',{headers:{origin:site},data:{action:'approve'}})).status(),400);
     await page.getByRole('button',{name:'Sign out',exact:true}).click();
     await expect.poll(async()=> (await context.cookies()).some(item=>item.name==='__Host-shenerio-session')).toBe(false);
     await context.addCookies([cookie]);

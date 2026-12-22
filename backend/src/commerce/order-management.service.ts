@@ -3,7 +3,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
 import { StoreSettingsService } from './store-settings.service';
 import { fields, line, publicHttps, trackingLink, whole } from './store-settings';
-import { Market, marketCode, marketMidnight, markets, sandboxCheckoutEnabled } from './markets';
+import { Market, marketCode, marketMidnight, markets, sandboxCheckoutEnabled, simpleCourierId } from './markets';
 import { MarketOrderAllocation, MarketService } from './market.service';
 import { OrderNotifications } from './order-notifications.service';
 
@@ -186,13 +186,13 @@ export class OrderManagementService {
   async dispatchOptions(order: { country: string; marketCode?: 'GB'|'BD'; inventoryScheme?: string; warehouseId?: string; shippingMethod?:string; shippingContract?: { courierId: string; courierName: string; trackingTemplate: string } }, session?: ClientSession) {
     if (order.inventoryScheme !== 'market-lots' || !order.marketCode) return this.settings.dispatchOptions(order.country, session);
     const settings = await this.markets.settings(order.marketCode, session);
-    const contract=order.shippingContract;
+    const contract=order.shippingContract?.courierId===simpleCourierId?undefined:order.shippingContract;
     const policy=settings?.deliveryPolicy;
     const courier=contract&&policy?.couriers.find(row=>row.id===contract.courierId&&row.active);
     const service=courier&&policy?.services.find(row=>row.id===order.shippingMethod&&row.active&&row.courierId===courier.id&&row.warehouseId===order.warehouseId);
     return {
       couriers: contract ? service&&courier?[{id:courier.id,name:courier.name,trackingTemplate:courier.trackingTemplate,service:service.name}]:[] :
-        settings?.delivery ? [{id: 'market-courier', name: settings.delivery.courier, trackingTemplate: ''}] : [],
+        settings?.delivery ? [{id: simpleCourierId, name: settings.delivery.courier, trackingTemplate: ''}] : [],
       locations: (await this.markets.warehouses(order.marketCode, session)).filter(row => this.markets.canDispatchWarehouse(row) && row.code === order.warehouseId).map(row => ({id:row.code, name:row.name})),
     };
   }
@@ -203,7 +203,7 @@ export class OrderManagementService {
     const own=saved.find(row=>row.id===selfDeliveryId);
     const same=(a:string,b:string)=>a.trim().toLowerCase()===b.trim().toLowerCase();
     const assigned=options.couriers.map(({id,name,trackingTemplate})=>({id,name,trackingTemplate}))
-      .filter(item=>item.id!=='market-courier'||!saved.some(row=>row.active&&same(row.name,item.name)));
+      .filter(item=>item.id!==simpleCourierId||!saved.some(row=>row.active&&same(row.name,item.name)));
     // Cash is collected by the contracted partner, so those orders keep the assigned courier.
     const fixed=order.paymentMethod==='CASH_ON_DELIVERY'&&Boolean(order.shippingContract);
     const others=fixed?[]:saved.filter(row=>row.active&&row.id!==selfDeliveryId&&!assigned.some(item=>item.id===row.id))

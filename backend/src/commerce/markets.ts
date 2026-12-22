@@ -22,6 +22,8 @@ export function marketMidnight(date: Date, code: Market) {
   const minutes = match ? (Number(match[2]) * 60 + Number(match[3] || 0)) * (match[1] === '-' ? -1 : 1) : 0;
   return new Date(+date - minutes * 60_000);
 }
+/** The courier named with the single UK delivery price, before delivery companies are added. */
+export const simpleCourierId = 'market-courier';
 export const marketCodes = Object.keys(markets) as Market[];
 export function marketCode(value: unknown): Market {
   if (value !== 'GB' && value !== 'BD') throw new BadRequestException('Choose the United Kingdom or Bangladesh.');

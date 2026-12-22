@@ -116,7 +116,7 @@ function DashboardContent({ data, open }: { data: Dashboard; open: MarketNavigat
     ...(finance ? [
       { label: 'Confirmed net sales', value: money(finance.netTotal), icon: Wallet, emphasis: true, note: finance.paidOrders ? 'After refunds' : 'No confirmed sales yet', details: 'Confirmed order receipts, including delivery and tax on the original order, less verified refunds. Based on the local payment confirmation date.',
         action: () => open(code, 'Payments', undefined, {...orderFilter,captured:true}) },
-      { label: 'Payments received', value: quantity.format(finance.paidOrders), icon: CreditCard, note: 'Confirmed in this period', details: 'One confirmed receipt per order. Sandbox and pending cash collections are excluded.',
+      { label: 'Payments received', value: quantity.format(finance.paidOrders), icon: CreditCard, note: 'Confirmed in this period', details: 'One confirmed receipt per order. Unpaid orders are not included.',
         action: () => open(code, 'Payments', undefined, { ...orderFilter, captured: true }) },
     ] : []),
     ...(orders ? [{ label: 'Orders placed', value: quantity.format(orders.count), icon: ShoppingBag, note: 'Placed in this period', details: 'Every order placed in this period, including unpaid and cancelled ones.',

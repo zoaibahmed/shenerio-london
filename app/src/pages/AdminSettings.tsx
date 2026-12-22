@@ -89,11 +89,11 @@ function overviewStatus(item:{page:string;market?:MarketCode},s:Summary) {
       const total=(s.notifications.value.events as string[]).length;
       return total+(total===1?' update selected':' updates selected');
     }
-    case 'Taxes & currency': return ready('tax')?'Approval recorded in a country':'Adviser approval needed';
+    case 'Taxes & currency': return ready('tax')?'VAT rate confirmed':'VAT rate needed';
     case 'Policies':
     case 'Terms':
     case 'Privacy':
-    case 'Shipping policy': return s.policies[['Policies','Terms','Privacy','Shipping policy'].indexOf(item.page)].published?'Published version available':'Awaiting publication';
+    case 'Shipping policy': return s.policies[['Policies','Terms','Privacy','Shipping policy'].indexOf(item.page)].published?'Published version available':'Not published yet';
     default: return '';
   }
 }
@@ -118,7 +118,7 @@ export default function AdminSettings({ open,canDiagnose }:{open:(page:string,ma
   return <div className="settings-workspace">
     <div className="settings-intro">
       <div><h2>Store settings</h2><p>Everything your store needs, in one place. Open a setting to view or change it.</p></div>
-      <button type="button" className="adm-button" onClick={()=>open('Launch readiness')}>See launch readiness <ArrowRight size={16}/></button>
+      <button type="button" className="adm-button" onClick={()=>open('Launch readiness')}>See what is left to do <ArrowRight size={16}/></button>
     </div>
     {error&&<AdminNotice error>{error} <button type="button" className="adm-text-button" onClick={()=>{setError('');setAttempt(n=>n+1);}}>Reload status</button></AdminNotice>}
     {!summary&&!error&&<span className="sr-only" role="status">Checking configuration status</span>}

@@ -117,36 +117,22 @@ export class MarketController {
       });
       return report;
     }
-    const [provider,settings,mail]=await Promise.all([this.stripe.status('live'),this.markets.settings(code),this.launchMail.setupStatus()]);
-    const [liveCheckout,checks]=await Promise.all([this.checkout.liveCardAvailable(code,settings),this.checkout.ukActivationChecks(settings)]);
-    const providerVerified=Boolean(provider.launchChecks?.approvedMerchant&&provider.launchChecks.merchant&&provider.webhookVerifiedAt);
-    const report=await this.markets.launchReadiness(code,{liveCheckout,providerVerified});
-    report.checks=report.checks.map(check=>check.id==='approval'&&provider.launchApproval?{...check,state:'ready',detail:'The owner recorded approval for this release and merchant.'}:check);
-    report.checks.push({id:'release',title:'Production release review',state:provider.launchChecks?.releaseEvidence?'ready':'external',
-      detail:provider.launchChecks?.releaseEvidence?'Release evidence is recorded.':'Record HTTPS, backup restore, monitoring, branding, and final QA evidence for this release.',target:undefined},
-    {id:'launch-mail',title:'Owner inbox check',state:mail.launchDeliveryVerifiedAt?'ready':'external',
-      detail:mail.launchDeliveryVerifiedAt?'The code from the order sender was confirmed in the owner inbox.':'Verify receipt from the production order sender.',target:undefined});
-    return {...report,...(owner?{launchControl:{enabled:process.env.NODE_ENV==='production',canApprove:provider.launchEligible&&Object.values(checks).every(Boolean),
-      approval:provider.launchApproval,canTestEmail:mail.domainVerified&&!mail.launchDeliveryVerifiedAt}}:{})};
+    const [provider,settings]=await Promise.all([this.stripe.status('live'),this.markets.settings(code)]);
+    const liveCheckout=await this.checkout.liveCardAvailable(code,settings);
+    return this.markets.launchReadiness(code,{liveCheckout,providerVerified:Boolean(provider.canEnable)});
   }
 
+  /** Confirms that the owner receives emails from the order sender before customers rely on them. */
   @Post(':market/launch-control')
   async launchControl(@Req() request:Request,@Param('market') market:string,@Body() input:unknown){
     const code=marketCode(market);
     if(code!=='GB'||request.user.role!=='SUPER_ADMIN'||process.env.NODE_ENV!=='production')
-      throw new ForbiddenException('Launch control is reserved for the UK owner on the authorised production site.');
-    const data=fields(input,['action','password','reference','code']);
+      throw new ForbiddenException('Order emails are checked on the live store by the owner.');
+    const data=fields(input,['action','password','code']);
     await this.confirmation.confirmOrUseRecentVerification(request.user,data.password);
     if(data.action==='sendEmail')return this.launchMail.sendLaunchCheck(request.user);
     if(data.action==='verifyEmail')return this.launchMail.verifyLaunchCheck(request.user.sub,data.code);
-    if(data.action==='pause'){await this.stripe.pauseLaunch(request.user.sub);return {paused:true};}
-    if(data.action!=='approve')throw new BadRequestException('Choose a launch action.');
-    const reference=line(data.reference,'approval reference',120,true);
-    const [provider,settings]=await Promise.all([this.stripe.status('live'),this.markets.settings('GB')]);
-    if(!provider.credentialVersion||!provider.launchEligible||!Object.values(await this.checkout.ukActivationChecks(settings)).every(Boolean))
-      throw new ForbiddenException('Complete all mandatory UK checks before recording launch approval.');
-    await this.stripe.approveLaunch(request.user.sub,reference,provider.credentialVersion);
-    return {approved:true};
+    throw new BadRequestException('Choose a launch action.');
   }
   @Get(':market/inventory-history')
   async inventoryHistory(@Req() request: Request, @Param('market') market: string, @Query() query:Record<string,string>) {

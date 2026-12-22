@@ -6,6 +6,7 @@ import CountryRecordDrawer from '@/components/admin/CountryRecordDrawer';
 import PasswordField from '@/components/PasswordField';
 import { OwnerPasswordField } from '@/components/admin/OwnerConfirmationFields';
 import { api, apiBase } from '@/lib/api';
+import type { MarketNavigation } from '@/lib/adminMarkets';
 import './AdminStripeSettings.css';
 
 type Mode = 'test' | 'live';
@@ -16,29 +17,30 @@ type StripeStatus = {
   webhookVerifiedAt?: string; webhookUrl?: string; delivery: 'https' | 'cli' | 'unconfigured';
   account?: { country: string | null; chargesEnabled: boolean; payoutsEnabled: boolean; detailsSubmitted?: boolean;displayName?:string;
     gbpDefaultBank?:'present'|'missing'|'unavailable' };
-  launchChecks?: Record<string, boolean>;
+  launchChecks?: Record<string, boolean>; accountConfirmed?: boolean; accountReference?: string;
 };
-const launchLabels: Record<string, string> = {
-  production: 'Use the authorised live environment.', merchant: 'Verify the UK Stripe account and its payment capabilities.',
-  approvedMerchant: 'Approve the SHENERIO merchant account for Live payments.',
-  signedUpdates: 'Receive a verified live notification from Stripe.', secureStorage: 'Configure secure key storage on the server.',
-  payoutBank: 'Add the approved default GBP payout bank in Stripe.',
-  publicWebsite: 'Configure the public store address.', publicEndpoint: 'Configure the public HTTPS notification endpoint.',
-  rehearsal: 'Complete the approved Stripe test payment and refund rehearsal.', serverApproval: 'Record explicit owner approval for live payments.',
-  storeReady: 'Complete approved delivery, company contacts, tax and store policies.',
-  prices: 'Publish the approved UK prices.', stock: 'Receive and verify UK stock.', notifications: 'Confirm the order sender in the owner inbox and enable required emails.',
-  releaseEvidence: 'Record the completed production release checks.',
-  ownerApproval: 'Record owner approval in Store Readiness.',
-};
+/** What is still missing before real card payments, and where to fix it. */
+const storeDetails: [key: string, text: string, page?: string][] = [
+  ['prices', 'Set a price for both products', 'Products'], ['stock', 'Add the stock you have ready to sell', 'Products'],
+  ['delivery', 'Add a courier and a delivery price', 'Shipping'], ['address', 'Add your registered business address', 'Business information'],
+  ['contact', 'Add your support email and phone number', 'Support contact'], ['policies', 'Publish your returns, terms and privacy policies', 'Policies'],
+  ['tax', 'Confirm your VAT treatment', 'Taxes & currency'], ['merchant', 'Finish your account details in Stripe so it can take payments and pay you'],
+  ['payoutBank', 'Add your UK bank account in Stripe for payouts'], ['secureStorage', 'Secure key storage is not set up on the server'],
+  ['publicWebsite', 'The website address is not set on the server'], ['publicEndpoint', 'The public HTTPS address is not set on the server'],
+  ['serverApproval', 'Live payments are switched off on the server'],
+];
+const stripeEvents = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired',
+  'payment_intent.payment_failed', 'refund.created', 'refund.updated', 'refund.failed', 'charge.dispute.created', 'charge.dispute.updated', 'charge.dispute.closed'];
 const modeLabel = (mode: Mode) => mode === 'test' ? 'Test' : 'Live';
 const secured = () => location.protocol === 'https:' && new URL(apiBase, location.origin).protocol === 'https:';
 const localHost = () => ['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&['localhost','127.0.0.1','[::1]'].includes(new URL(apiBase,location.origin).hostname);
-const liveSetupMessage = 'This is the test store. Live card payments are set up on the live store after launch.';
+const liveSetupMessage = 'This server is still running in test mode, so it only accepts test keys. Switch the server to live mode, then add your live keys here.';
 
-export default function AdminStripeSettings({ openActivity, testStore = false }: { openActivity: () => void; testStore?: boolean }) {
+export default function AdminStripeSettings({ openActivity, open, testStore = false }: { openActivity: () => void; open: MarketNavigation; testStore?: boolean }) {
   const [mode, setMode] = useState<Mode>(() => localHost() || testStore ? 'test' : 'live');
   const [status, setStatus] = useState<StripeStatus>();
-  const [panel, setPanel] = useState<'keys' | 'replace' | 'enable' | 'pause'>();
+  const [panel, setPanel] = useState<'keys' | 'replace' | 'enable' | 'pause' | 'confirm' | 'email'>();
+  const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -141,10 +143,53 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
       setNotice(action === 'enable' ? 'Card payments enabled.' : 'New card payments paused. Existing orders can still receive payment updates.');
     });
   }
+  function confirmAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void perform('/confirm-account', 'POST', { reference: current?.accountReference, password: new FormData(event.currentTarget).get('password') || undefined }, () => {
+      setPanel(undefined);
+      setNotice('Stripe account confirmed. Check payment updates next.');
+    });
+  }
+  // Stripe answers within a few seconds, so look for the update a few times before asking the owner to check.
+  async function checkUpdates() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      let result = await api<StripeStatus>(endpoint + (mode === 'live' ? '/request-update' : ''), mode === 'live' ? 'POST' : 'GET');
+      for (let attempt = 0; mode === 'live' && !result.webhookVerifiedAt && attempt < 5; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        result = await api<StripeStatus>(endpoint, 'GET');
+      }
+      setStatus(result);
+      setNotice(result.webhookVerifiedAt && !result.recoveryNeeded ? 'Stripe payment updates are working.'
+        : 'Nothing received from Stripe yet. Check the address, the events and the signing secret, then try again.');
+    } catch (failure) { setError((failure as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function checkEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api<{ verified?: boolean }>('/admin/markets/GB/launch-control', 'POST',
+        codeSent ? { action: 'verifyEmail', code: data.get('code'), password: data.get('password') || undefined } : { action: 'sendEmail', password: data.get('password') || undefined });
+      if (result.verified) {
+        setPanel(undefined);
+        setNotice('Order emails are working.');
+        setRefresh(value => value + 1);
+      } else setCodeSent(true);
+    } catch (failure) { setError((failure as Error).message); }
+    finally { setBusy(false); }
+  }
   const modes = <div className="stripe-mode-switch" role="group" aria-label="Stripe mode">
     {(['test', 'live'] as const).map(item => <button className="adm-button" key={item} type="button" disabled={busy} aria-pressed={mode === item} onClick={() => select(item)}>{modeLabel(item)}</button>)}
   </div>;
-  const launchBlockers = Object.entries(current?.launchChecks ?? {}).filter(([, ready]) => !ready).map(([key]) => launchLabels[key]).filter(Boolean);
+  const checks = current?.launchChecks ?? {};
+  const blockers = storeDetails.filter(([key]) => checks[key] === false && (key !== 'merchant' && key !== 'payoutBank' || connected));
 
   const liveOn = mode === 'live' && Boolean(current?.checkoutEnabled);
   const steps = current ? [
@@ -155,15 +200,22 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
       text: connected ? 'Stripe confirmed your account' + (current.account?.displayName ? ': ' + current.account.displayName : '') + '.' : 'We ask Stripe to confirm the account is yours and can take payments.',
       action: <button type="button" className={current.saved && !connected ? 'adm-button-primary' : 'adm-button'} disabled={busy || !canEnter || !current.saved || current.recoveryNeeded}
         onClick={() => void perform('/check', 'POST', undefined, () => setNotice('Stripe account checked.'))}>Check connection</button> },
+    ...(mode === 'live' ? [{ done: Boolean(current.accountConfirmed), title: 'Confirm this is your Stripe account',
+      text: !connected ? 'After the check, you will see the account name here.' : (current.account?.displayName || 'Account') + ' · ends in ' + current.accountReference
+        + (current.accountConfirmed ? '. Customer payments go to this account.' : '. Is this the SHENERIO account that should receive customer payments?'),
+      action: connected && !current.accountConfirmed ? <button type="button" className="adm-button-primary" disabled={busy || !canEnter} onClick={() => { setError(''); setPanel('confirm'); }}>Yes, this is my account</button> : undefined }] : []),
     { done: notificationsVerified, title: 'Turn on payment updates from Stripe',
       text: notificationsVerified ? 'Stripe tells your store automatically when a payment or refund goes through.' : 'In Stripe → Developers → Webhooks, add the address below, then press Check.',
       extra: current.webhookUrl && !notificationsVerified ? <p className="stripe-step-code"><code>{current.webhookUrl}</code>
         <button type="button" className="adm-text-button" onClick={() => void navigator.clipboard?.writeText(current.webhookUrl ?? '').then(() => setNotice('Address copied.'))}>Copy</button></p> : undefined,
-      action: <button type="button" className="adm-button" disabled={busy}
-        onClick={() => void perform('', 'GET', undefined, result => setNotice(result.webhookVerifiedAt && !result.recoveryNeeded ? 'Stripe payment updates are working.' : 'Nothing received from Stripe yet. Check the address and events in Stripe, then try again.'))}>Check</button> },
-    ...(mode === 'live' ? [{ done: launchBlockers.length === 0, title: 'Finish the launch checks',
-      text: launchBlockers.length ? launchBlockers.length + ' thing' + (launchBlockers.length === 1 ? '' : 's') + ' left before card payments can be turned on.' : 'Everything needed for live payments is in place.',
-      extra: launchBlockers.length ? <ul className="stripe-step-list">{launchBlockers.map(item => <li key={item}>{item}</li>)}</ul> : undefined, action: undefined }] : []),
+      action: <button type="button" className="adm-button" disabled={busy || mode === 'live' && !current.accountConfirmed}
+        onClick={() => void checkUpdates()}>{busy ? 'Checking…' : 'Check'}</button> },
+    ...(mode === 'live' ? [{ done: checks.notifications === true, title: 'Check order emails',
+      text: checks.notifications ? 'Customers receive an email when they order and when payment is confirmed.' : 'We send a code to your own email, so you know customers will receive theirs.',
+      action: checks.notifications ? undefined : <button type="button" className="adm-button" disabled={busy} onClick={() => { setError(''); setCodeSent(false); setPanel('email'); }}>Send me a code</button> },
+    { done: blockers.length === 0, title: 'Finish your store details',
+      text: blockers.length ? blockers.length + ' thing' + (blockers.length === 1 ? '' : 's') + ' left before you can turn card payments on.' : 'Everything customers need is in place.',
+      extra: blockers.length ? <ul className="stripe-step-list">{blockers.map(([key, label, page]) => <li key={key}>{label}{page && <> <button type="button" className="adm-text-button" onClick={() => open('GB', page)}>Open</button></>}</li>)}</ul> : undefined, action: undefined }] : []),
   ] : [];
 
   return <section className="market-card stripe-settings stripe-simple" aria-labelledby="stripe-settings-title">
@@ -236,6 +288,7 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
         <fieldset disabled={busy} className="stripe-modal-section">
           <legend><span>B</span> Payment updates from Stripe</legend>
           <p className="stripe-modal-help">Stripe uses this connection to tell SHENERIO when a payment succeeds, fails or is refunded. In Stripe, open Developers → Webhooks, add this address, then copy its signing secret below.</p>
+          <details className="stripe-events"><summary>Which events to choose in Stripe ({stripeEvents.length})</summary><ul>{stripeEvents.map(event => <li key={event}><code>{event}</code></li>)}</ul></details>
           {current.webhookUrl && <div className="stripe-step-code"><code>{current.webhookUrl}</code>
             <button type="button" className="adm-button" onClick={() => void navigator.clipboard?.writeText(current.webhookUrl ?? '')}>Copy address</button></div>}
           <PasswordField name="signingSecret" label="Signing secret" visibilityLabel="webhook signing secret" placeholder="whsec_…" maxLength={250} autoComplete="off" required
@@ -252,6 +305,25 @@ export default function AdminStripeSettings({ openActivity, testStore = false }:
           <button type="submit" className="adm-button-primary" disabled={busy}><LockKeyhole size={15} aria-hidden="true" />{busy?'Saving…':panel==='replace'?'Verify and replace account':'Save keys securely'}</button>
         </div>
       </form> : !current&&!error&&<AdminSkeleton label="Loading selected mode" />}
+    </CountryRecordDrawer>}
+    {panel === 'confirm' && current && <CountryRecordDrawer title="Confirm your Stripe account" description="United Kingdom · GBP" busy={busy} close={() => { setPanel(undefined); setError(''); }}>
+      <p><strong>{current.account?.displayName || 'Stripe account'}</strong> · ends in {current.accountReference}</p>
+      <p>All customer payments will go to this account. If the name is wrong, close this and add the keys from the correct account.</p>
+      {error && <AdminNotice error>{error}</AdminNotice>}
+      <form className="market-form" autoComplete="off" onSubmit={confirmAccount}>
+        <OwnerPasswordField name="password" label="Your current password" />
+        <button className="adm-button-primary" disabled={busy}>{busy ? 'Saving…' : 'Yes, use this account'}</button>
+      </form>
+    </CountryRecordDrawer>}
+    {panel === 'email' && <CountryRecordDrawer title="Check order emails" description="Make sure customers will receive their emails" busy={busy} close={() => { setPanel(undefined); setError(''); }}>
+      <p>{codeSent ? 'We sent a six-digit code to your sign-in email. Enter it within ten minutes.' : 'We will send a code to the email you sign in with, from the address customers will see.'}</p>
+      {error && <AdminNotice error>{error}</AdminNotice>}
+      <form className="market-form" autoComplete="off" onSubmit={checkEmail}>
+        {codeSent && <label>Code from the email<input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required /></label>}
+        <OwnerPasswordField name="password" label="Your current password" />
+        <button className="adm-button-primary" disabled={busy}>{busy ? 'Working…' : codeSent ? 'Confirm code' : 'Send the code'}</button>
+        {codeSent && <button type="button" className="adm-text-button" disabled={busy} onClick={() => { setError(''); setCodeSent(false); }}>Send a new code</button>}
+      </form>
     </CountryRecordDrawer>}
     {(panel === 'enable' || panel === 'pause') && <CountryRecordDrawer title={panel === 'enable' ? 'Turn on card payments' : 'Turn off card payments'}
       description="United Kingdom · GBP" busy={busy} close={() => { setPanel(undefined); setError(''); }}>

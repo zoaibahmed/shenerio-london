@@ -6,6 +6,19 @@
 
 **Live selling.** Blocked in the United Kingdom and Bangladesh. Production infrastructure and the authorised SHENERIO Live Stripe account have yet to be provisioned. The launch switch remains closed. No release was pushed or deployed, and no live charge or refund was created.
 
+## Current launch process (22 December 2026)
+
+This section replaces the older launch approval steps further down.
+
+1. Build the release, then run `node scripts/make-live-env.cjs TEST_ENV LIVE_ENV RELEASE_ID [https://domain]` from the release's `backend` folder. It writes a new settings file with new secrets and never prints values.
+2. Run `node --env-file=LIVE_ENV scripts/prepare-live-store.cjs`. It copies the owner sign-in, products, prices, delivery, policies and content into an empty `shenerio_production`. Orders, customers, staff, stock counts, discount codes, reviews and Stripe keys are left behind.
+3. Start the live service. Set `SHENERIO_RELEASE_ID` to the new release on every later deploy.
+4. The owner finishes **Payment Setup**: live keys, connection check, account confirmation, payment updates check, order email code, store details, then **Turn on card payments**. Nothing is charged by the checks.
+
+The owner's choice stays on across deploys. A key change, a rejected key or **Turn off card payments** closes card checkout. The Stripe account check is renewed every 12 hours. `SHENERIO_RELEASE_EVIDENCE_ID` and `STRIPE_PROVIDER_REHEARSAL_VERIFIED` are no longer used, and `STRIPE_APPROVED_LIVE_ACCOUNT_ID` is optional.
+
+`backend/test/live-store.cjs` runs this whole process against a local database with stand-in Stripe and email.
+
 ## Environment and operating plan
 
 | Environment | Data and access | Payments and email |

@@ -38,7 +38,8 @@ export class StripeSettingsController {
     if(status.mode==='test')return {...status,website};
     const checks=await this.checkout.ukActivationChecks(await this.markets.settings('GB'));
     return {...status,website,launchChecks:{...status.launchChecks,...checks},
-      canEnable:status.canEnable&&Object.values(checks).every(Boolean),checkoutEnabled:status.checkoutEnabled&&checks.storeReady};
+      canEnable:status.canEnable&&Object.values(checks).every(Boolean),
+      checkoutEnabled:status.checkoutEnabled&&await this.checkout.ukLaunchRequirements(await this.markets.settings('GB'))};
   }
 
   @Get(':mode/activity')
@@ -77,6 +78,22 @@ export class StripeSettingsController {
     this.requireCredentialTransport(request,selectedMode);
     return this.withStoreCheck(await this.stripe.checkAccount(selectedMode,request.user.sub));
   }
+  @Post('live/confirm-account')
+  @Header('Cache-Control','no-store')
+  async confirmAccount(@Req() request:Parameters<StripeSettingsController['requireCredentialTransport']>[0]&{user:StaffActor},@Body() body:unknown) {
+    this.requireOwner(request.user);
+    this.requireCredentialTransport(request,'live');
+    const {reference,password}=fields(body,['reference','password']);
+    await this.owner.confirmOrUseRecentVerification(request.user,password);
+    return this.withStoreCheck(await this.stripe.confirmAccount(request.user.sub,reference));
+  }
+  @Post('live/request-update')
+  @Header('Cache-Control','no-store')
+  async requestUpdate(@Req() request:Parameters<StripeSettingsController['requireCredentialTransport']>[0]&{user:StaffActor}) {
+    this.requireOwner(request.user);
+    this.requireCredentialTransport(request,'live');
+    return this.withStoreCheck(await this.stripe.requestLiveUpdate());
+  }
   @Post(':mode/connection')
   @Header('Cache-Control','no-store')
   async connection(@Req() request:Parameters<StripeSettingsController['requireCredentialTransport']>[0]&{user:StaffActor},@Param('mode') mode:string,@Body() body:unknown) {
@@ -86,7 +103,7 @@ export class StripeSettingsController {
     const {action,password}=fields(body,['action','password']);
     await this.owner.confirm(request.user,password);
     if(action==='enable'&&!Object.values(await this.checkout.ukActivationChecks(await this.markets.settings('GB'))).every(Boolean))
-      throw new ForbiddenException('Complete the UK delivery, stock, prices, policies, tax and order email requirements first.');
+      throw new ForbiddenException('Finish the store details listed in Payment Setup first.');
     return this.withStoreCheck(await this.stripe.changeConnection(selectedMode,action,request.user.sub));
   }
 }

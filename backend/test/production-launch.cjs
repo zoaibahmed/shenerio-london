@@ -18,13 +18,13 @@ async function run() {
   const release = 'test-release-001';
   Object.assign(process.env, {
     NODE_ENV:'production', FRONTEND_ORIGIN:origin, API_PUBLIC_URL:origin, STOREFRONT_URL:origin, STRIPE_STOREFRONT_URL:origin,
-    SHENERIO_COOKIE_SESSIONS:'true', STRIPE_LOOPBACK_HTTPS_PROXY:'true', SHENERIO_RELEASE_ID:release, SHENERIO_RELEASE_EVIDENCE_ID:release,
+    SHENERIO_COOKIE_SESSIONS:'true', STRIPE_LOOPBACK_HTTPS_PROXY:'true', SHENERIO_RELEASE_ID:release,
     SHENERIO_DATABASE_NAME:'shenerio_production', OTP_MAIL_TRANSPORT:'smtp',
     JWT_SECRET:randomBytes(32).toString('hex'), OTP_SECRET:randomBytes(32).toString('hex'),
     GUEST_ORDER_SECRET:randomBytes(32).toString('hex'), STRIPE_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex'),
     QA_DATASET:'false', ENABLE_SANDBOX_CHECKOUT:'false', SHENERIO_CLIENT_REVIEW:'false',
     LOCAL_OWNER_PASSWORD_LOGIN:'false', STRIPE_TEST_CHECKOUT_ENABLED:'false', ORDER_MAIL_TEST_CAPTURE:'false',
-    STRIPE_LIVE_CHECKOUT_APPROVED:'true', STRIPE_APPROVED_LIVE_ACCOUNT_ID:'acct_SHENERIOFixture', STRIPE_PROVIDER_REHEARSAL_VERIFIED:'true',
+    STRIPE_LIVE_CHECKOUT_APPROVED:'true', STRIPE_APPROVED_LIVE_ACCOUNT_ID:'acct_SHENERIOFixture',
     ORDER_MAIL_ENABLED:'true', ORDER_MAIL_FROM:'orders@shenerio-fixture.com', ORDER_MAIL_DOMAIN_VERIFIED:'true',
     SMTP_HOST:'mail.shenerio-fixture.com', SMTP_USER:'isolated', SMTP_APP_PASSWORD:'unused', SMTP_PORT:'587', SMTP_SECURE:'false',
   });
@@ -104,6 +104,9 @@ async function run() {
     const signature=Stripe.webhooks.generateTestHeaderString({payload:body.toString(),secret:signing});
     await assert.rejects(service.verifySetup('live',body,signature),{status:401});
     await service.checkAccount('live','owner-fixture');
+    await assert.rejects(service.verifySetup('live',body,signature),{status:401});
+    await assert.rejects(service.confirmAccount('owner-fixture','wrong1'),{status:409});
+    await service.confirmAccount('owner-fixture',accountId.slice(-6));
     await assert.rejects(service.verifySetup('live',body,'invalid'),{status:401});
     providerEvent={...JSON.parse(body),account:'acct_OtherMerchantFixture'};
     await assert.rejects(service.verifySetup('live',body,signature),{status:401});
@@ -113,27 +116,27 @@ async function run() {
     eventsReadable=true;
     providerEvent=JSON.parse(body);
     await service.verifySetup('live',body,signature);
-    assert.equal((await service.status('live')).launchEligible,true);
-    await assert.rejects(service.changeConnection('live','enable','owner-fixture'),{status:400});
-    await service.approveLaunch('owner-fixture','Isolated release evidence',stored.version);
+    assert.equal((await service.status('live')).canEnable,true);
     assert.equal(await service.liveAvailable(),false);
     await service.changeConnection('live','enable','owner-fixture');
     assert.equal(await service.liveAvailable(),true);
     process.env.SHENERIO_RELEASE_ID='test-release-002';
-    process.env.SHENERIO_RELEASE_EVIDENCE_ID=process.env.SHENERIO_RELEASE_ID;
+    assert.equal(await service.liveAvailable(),true,'a new release keeps card payments on');
+    process.env.STRIPE_LIVE_CHECKOUT_APPROVED='false';
+    assert.equal(await service.liveAvailable(),false,'the server switch closes card payments');
+    process.env.STRIPE_LIVE_CHECKOUT_APPROVED='true';
+    // The account check is renewed on the server, so checkout does not close after seven days.
+    await db.collection('stripe_credentials').updateOne({_id:'live'},{$set:{'account.checkedAt':new Date(Date.now()-8*86400000)}});
     assert.equal(await service.liveAvailable(),false);
-    assert.equal((await service.status('live')).launchApproval,null);
-    process.env.SHENERIO_RELEASE_ID=release;
-    process.env.SHENERIO_RELEASE_EVIDENCE_ID=release;
-    await service.pauseLaunch('owner-fixture');
+    await service.refreshLiveAccount();
+    assert.equal(await service.liveAvailable(),true);
+    await service.changeConnection('live','pause','owner-fixture');
     assert.equal(await service.liveAvailable(),false);
-    assert.equal(await db.collection('audit_logs').countDocuments({action:'owner_launch_paused'}),1);
-    await service.approveLaunch('owner-fixture','Isolated release evidence',stored.version);
+    await service.changeConnection('live','enable','owner-fixture');
     await service.save('live',apiKey,signing,'owner-fixture',publishable);
-    assert.equal((await service.status('live')).launchApproval,null);
-    assert.equal(await service.liveAvailable(),false);
+    assert.equal(await service.liveAvailable(),false,'new keys need a new check');
 
-    const mail=new OrderNotifications(connection,{get:async()=>({value:{senderEmail:process.env.ORDER_MAIL_FROM}})},{});
+    const mail=new OrderNotifications(connection,{get:async()=>({value:{senderEmail:process.env.ORDER_MAIL_FROM,events:[]}})},{});
     let code;
     mail.transport={sendMail:async message=>{
       code=message.text.match(/\d{6}$/)[0]; return {accepted:[message.to]};
@@ -150,10 +153,10 @@ async function run() {
     await mail.verifyLaunchCheck('owner-fixture',code);
     assert.ok((await mail.setupStatus()).launchDeliveryVerifiedAt instanceof Date);
     await assert.rejects(mail.verifyLaunchCheck('owner-fixture',code),{status:400});
-    process.env.SHENERIO_RELEASE_ID='test-release-003';
-    assert.equal((await mail.setupStatus()).launchDeliveryVerifiedAt,undefined);
+    process.env.ORDER_MAIL_FROM='other@shenerio-fixture.com';
+    assert.equal((await mail.setupStatus()).launchDeliveryVerifiedAt,undefined,'a different sender must be checked again');
 
-    console.log('PASS production configuration, cookie protections, merchant binding, release approval, pause, key rotation, and owner inbox verification. Stripe account and email transport were stubbed.');
+    console.log('PASS production configuration, cookie protections, merchant binding, account confirmation, pause, key rotation, and owner inbox verification. Stripe account and email transport were stubbed.');
   } finally {
     await db.dropDatabase();
     await mongo.close();

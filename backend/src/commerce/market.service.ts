@@ -582,7 +582,7 @@ export class MarketService {
     ]);
     const catalogue = await this.publicProducts(code, products);
     const published = catalogue.filter(product=>product.status==='published');
-    const enabledWarehouses = warehouses.filter(row=>row.active && row.dispatchEnabled!==false && row.addressConfirmed===true && row.developmentOnly!==true);
+    const enabledWarehouses = warehouses.filter(row=>this.canDispatchWarehouse(row));
     const local = settings?.deliveryPolicy;
     const activeServices = local?.services.filter(service=>service.active && enabledWarehouses.some(row=>row.code===service.warehouseId) &&
       local.couriers.some(courier=>courier.active && courier.id===service.courierId)) ?? [];
@@ -622,7 +622,6 @@ export class MarketService {
       check('email','Order emails',orderEmailsReady?'ready':mail.mailConfigured?'review':'external',
         orderEmailsReady?'The sending domain is verified and the mail server has accepted an order update.':mail.mailConfigured?'Verify the approved sending address and record mail server acceptance.':'Configure a verified sender and choose the customer updates to send.','Notifications'),
       check('staff','Local operating team',team?'review':'missing',team?'Local staff assignments are recorded. Confirm named coverage for operations and finance.':'Invite named staff for the local operation, inventory and finance roles.','Staff & permissions'),
-      check('approval','Owner launch approval','external','Obtain written approval after checkout, delivery and refund rehearsals and the final content review.'),
     ]};
   }
   async analytics(code:Market,requestedDays?:string) {

@@ -8,7 +8,7 @@ export type GuestOrderCredentials = { reference:string; accessCode:string };
 const statusLabel: Record<string,string> = {
   requested:'Awaiting review', authorised:'Authorised', received:'Received', inspected:'Inspected',
   declined:'Declined', closed:'Closed', refund_approved:'Refund approved',
-  sandbox_refund_recorded:'Sandbox refund recorded', settled:'Refunded',
+  sandbox_refund_recorded:'Refund recorded', settled:'Refunded',
 };
 
 export default function OrderRequest({ order, guest, onSaved }: {order:RequestOrder; guest?:GuestOrderCredentials; onSaved:(message:string)=>void}) {
