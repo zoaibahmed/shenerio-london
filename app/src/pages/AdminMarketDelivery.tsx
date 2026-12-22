@@ -6,6 +6,7 @@ import CountryRecordDrawer from '@/components/admin/CountryRecordDrawer';
 import { ChangeReasonField,OwnerPasswordField } from '@/components/admin/OwnerConfirmationFields';
 import { AdminNotice } from '@/components/admin/AdminUI';
 import { Close } from '@radix-ui/react-dialog';
+import { deliveryCompanies } from '@/lib/deliveryCompanies';
 import { hasRecentVerification } from '@/lib/recentVerification';
 
 type Courier = { id: string; name: string; trackingTemplate: string; active: boolean;contact?:string;serviceType?:string;contactPerson?:string;phone?:string;email?:string;website?:string };
@@ -47,6 +48,10 @@ export function AdminMarketDelivery({ market, currency, owner, busy, policy = em
   const [viewCourier,setViewCourier]=useState<string>();
   const [editCourier,setEditCourier]=useState<string>();
   const [activeCourier,setActiveCourier]=useState(false);
+  const [preset,setPreset]=useState<number>();
+  // The store can always deliver orders itself unless this entry is saved as off.
+  const own:Courier=policy.couriers.find(row=>row.id==='self')??{id:'self',name:'SHENERIO',trackingTemplate:'',active:true};
+  const companies=policy.couriers.filter(row=>row.id!=='self');
   const [serviceDraft,setServiceDraft]=useState<Service|'new'>();
   const [activeService,setActiveService]=useState(false);
   const selected=policy.couriers.find(row=>row.id===viewCourier);
@@ -65,20 +70,25 @@ export function AdminMarketDelivery({ market, currency, owner, busy, policy = em
       codContracted:market==='BD'?form.has('codContracted'):undefined,returnService:form.has('returnService'),
       maxGrams:form.get('maxGrams')?Number(form.get('maxGrams')):null,dimensionNotes:optional(form,'dimensionNotes') },
   ] },!row?.active&&!form.has('active'));
-  const courierForm = (row?: Courier) => <PolicyForm key={row?.id ?? 'add'} label={row ? 'Edit courier' : 'Add courier'} market={market} busy={busy}
+  const filled=preset===undefined?undefined:deliveryCompanies[preset];
+  const courierForm = (row?: Courier) => <PolicyForm key={row?.id ?? 'add'} label={row ? 'Edit delivery company' : 'Add delivery company'} market={market} busy={busy}
     controlled={()=>setEditCourier(undefined)} error={error} sensitive={activeCourier||row?.active} submit={form=>replaceCourier(form,row)}>
-    <label>Courier name <small>Required</small><input name="name" required maxLength={100} placeholder="Registered courier company name" defaultValue={row?.name}/></label>
-    <label>Service type <small>Optional</small><input name="serviceType" maxLength={100} placeholder="For example, domestic parcel delivery" defaultValue={row?.serviceType}/></label>
-    <p className="final-muted">Country {marketNames[market]} · Manual booking available. Automatic connection not yet supported.</p>
-    <details><summary>Contact and tracking details</summary>
+    {!row&&market==='GB'&&<label>Company<select value={preset??''} onChange={event=>setPreset(event.target.value===''?undefined:Number(event.target.value))}><option value="">Another company (type the name)</option>{deliveryCompanies.map((item,index)=><option key={item.name} value={index}>{item.name}</option>)}</select></label>}
+    <label>Name customers see <small>Required</small><input key={'name'+preset} name="name" required maxLength={100} placeholder="Delivery company name" defaultValue={row?.name??filled?.name}/></label>
+    <label>Tracking link <small>Optional</small><input key={'link'+preset} name="template" placeholder="https://company.example/track/{tracking}" defaultValue={row?.trackingTemplate??filled?.template} maxLength={500}/></label>
+    <small>{filled&&!filled.template?'We do not have a confirmed link for '+filled.name+'. Leave this empty and paste the tracking link on each order, or add the link here: ':'The customer’s link is made from this. '}Put {'{tracking}'} where the tracking number goes.</small>
+    <details><summary>Contact details (optional)</summary>
+      <label>Service type <small>Optional</small><input name="serviceType" maxLength={100} placeholder="For example, domestic parcel delivery" defaultValue={row?.serviceType}/></label>
       <label>Contact person <small>Optional</small><input name="contactPerson" maxLength={100} placeholder="Courier account contact" defaultValue={row?.contactPerson}/></label>
       <label>Contact phone <small>Optional</small><input name="phone" type="tel" maxLength={40} defaultValue={row?.phone}/></label>
       <label>Business email <small>Optional</small><input name="email" type="email" autoComplete="off" maxLength={254} placeholder="service@example.com" defaultValue={row?.email}/></label>
-      <label>Official website <small>Optional</small><input name="website" type="url" placeholder="https://www.example.com" maxLength={500} defaultValue={row?.website}/></label>
-      <label>Official HTTPS tracking link format <small>Optional</small><input name="template" placeholder="https://carrier.example/track/{tracking}" defaultValue={row?.trackingTemplate} maxLength={500}/></label>
-      <small>Put {'{tracking}'} where the courier’s tracking number belongs in the link.</small>
+      <label>Official website <small>Optional</small><input key={'site'+preset} name="website" type="url" placeholder="https://www.example.com" maxLength={500} defaultValue={row?.website??filled?.website}/></label>
     </details>
-    <label className="market-checkbox"><input name="active" type="checkbox" checked={activeCourier} onChange={event=>setActiveCourier(event.target.checked)}/> Enable approved courier</label>
+    <label className="market-checkbox"><input name="active" type="checkbox" checked={activeCourier} onChange={event=>setActiveCourier(event.target.checked)}/> Use this company for orders</label>
+  </PolicyForm>;
+  const ownForm = () => <PolicyForm key="self" label="Deliver it yourself" market={market} busy={busy} controlled={()=>setEditCourier(undefined)} error={error} sensitive submit={form=>replaceCourier(form,own)}>
+    <label>Name customers see <small>Required</small><input name="name" required maxLength={100} defaultValue={own.name}/></label>
+    <label className="market-checkbox"><input name="active" type="checkbox" checked={activeCourier} onChange={event=>setActiveCourier(event.target.checked)}/> Offer “I’ll deliver it myself” on orders</label>
   </PolicyForm>;
   const serviceForm = (row?: Service) => <PolicyForm key={row?.id ?? 'add'} label={row ? 'Edit ' + row.name : 'Add delivery service'} market={market} busy={busy} controlled={()=>setServiceDraft(undefined)}
     error={error} sensitive={activeService||row?.active} submit={form => replaceService(form,row)}>
@@ -129,12 +139,16 @@ export function AdminMarketDelivery({ market, currency, owner, busy, policy = em
       {serviceDraft&&serviceForm(serviceDraft==='new'?undefined:serviceDraft)}
     </section>}
     {area!=='services'&&<section className="market-card">
-      <div className="final-section-head"><div><h2>Couriers</h2><p>Manage the carriers your team books manually.</p></div>
-        {owner&&<button type="button" className="adm-button-primary" onClick={()=>{setActiveCourier(false);setEditCourier('new');}}>Add courier</button>}</div>
-      {policy.couriers.length ? <ul className="country-entry-list">{policy.couriers.map(row => <li key={row.id}>
-        <div><strong>{row.name}</strong><small>{row.active?'Enabled':'Inactive'} · {policy.services.filter(service=>service.courierId===row.id).length} delivery services</small></div>
+      <div className="final-section-head"><div><h2>Who delivers your orders?</h2><p>These choices appear on each order when it is ready to send.</p></div>
+        {owner&&<button type="button" className="adm-button-primary" onClick={()=>{setActiveCourier(true);setPreset(undefined);setEditCourier('new');}}>Add delivery company</button>}</div>
+      <ul className="country-entry-list"><li>
+        <div><strong>Deliver it yourself</strong><small>{own.active?'On':'Off'} · Customers see “{own.name}” · No courier details needed</small></div>
+        {owner&&<button type="button" className="adm-button" onClick={()=>{setActiveCourier(own.active);setEditCourier('self');}}>Change<span className="sr-only"> own delivery</span></button>}
+      </li>{companies.map(row => <li key={row.id}>
+        <div><strong>{row.name}</strong><small>{row.active?'On':'Off'} · {row.trackingTemplate?'Tracking link added automatically':'Tracking link typed on each order'} · {policy.services.filter(service=>service.courierId===row.id).length} delivery services</small></div>
         <button type="button" className="adm-button" onClick={()=>setViewCourier(row.id)}>View details<span className="sr-only"> for {row.name}</span></button>
-      </li>)}</ul> : <p className="final-empty">No courier is configured for {marketNames[market]}.</p>}
+      </li>)}</ul>
+      {!companies.length&&<p className="final-empty">No delivery company added yet. Add Royal Mail, Evri, DPD or any other company you use.</p>}
       {selected&&!editCourier&&<CountryRecordDrawer title={selected.name} description={marketNames[market]+' · Manual booking'} close={()=>setViewCourier(undefined)}>
         <dl className="country-stock-stats">
           <div><dt>Status</dt><dd>{selected.active?'Enabled':'Inactive'}</dd></div><div><dt>Contact</dt><dd>{[selected.contactPerson,selected.phone,selected.email].filter(Boolean).join(' · ')||selected.contact||'Not provided'}</dd></div>
@@ -145,7 +159,7 @@ export function AdminMarketDelivery({ market, currency, owner, busy, policy = em
         {policy.services.some(row=>row.courierId===selected.id)?<ul>{policy.services.filter(row=>row.courierId===selected.id).map(row=><li key={row.id}>{row.name} · {row.active?'Active':'Disabled'}</li>)}</ul>:<p>Configure a delivery service in Delivery Setup.</p>}
         {owner&&<button type="button" className="adm-button-primary" onClick={()=>{setActiveCourier(selected.active);setEditCourier(selected.id);}}>Edit courier</button>}
       </CountryRecordDrawer>}
-      {editCourier&&courierForm(policy.couriers.find(row=>row.id===editCourier))}
+      {editCourier&&(editCourier==='self'?ownForm():courierForm(policy.couriers.find(row=>row.id===editCourier)))}
     </section>}
     {area!=='couriers' && market === 'GB' && <section className="market-card"><h2>Free UK delivery</h2>
       <p>{policy.freeDelivery ? 'The saved threshold applies above ' + adminMoney(policy.freeDelivery.threshold, currency) + ' for the selected services.' : 'Proposed threshold £50. Awaiting approval of the calculation basis and eligible services.'}</p>

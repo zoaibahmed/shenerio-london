@@ -42,6 +42,9 @@ export function canPackOrder(order:Record<string,unknown>) {
       order.paymentMethod==='CASH_ON_DELIVERY'&&Boolean(order.shippingContract||order.sandbox===true));
 }
 
+// The store's own delivery. A courier entry with this ID in Couriers settings can rename it or turn it off.
+export const selfDeliveryId='self';
+
 @Injectable()
 export class OrderManagementService {
   private holdTimer?: ReturnType<typeof setInterval>;
@@ -193,6 +196,21 @@ export class OrderManagementService {
       locations: (await this.markets.warehouses(order.marketCode, session)).filter(row => this.markets.canDispatchWarehouse(row) && row.code === order.warehouseId).map(row => ({id:row.code, name:row.name})),
     };
   }
+  // Everyone who can carry this parcel: the store itself, the assigned courier, and other approved couriers.
+  async deliveryChoices(code:Market,order:Record<string,any>,session?:ClientSession){
+    const options=await this.dispatchOptions({country:code,marketCode:code,inventoryScheme:order.inventoryScheme,warehouseId:order.warehouseId,shippingMethod:order.shippingMethod,shippingContract:order.shippingContract},session);
+    const saved=(await this.markets.settings(code,session))?.deliveryPolicy?.couriers??[];
+    const own=saved.find(row=>row.id===selfDeliveryId);
+    const same=(a:string,b:string)=>a.trim().toLowerCase()===b.trim().toLowerCase();
+    const assigned=options.couriers.map(({id,name,trackingTemplate})=>({id,name,trackingTemplate}))
+      .filter(item=>item.id!=='market-courier'||!saved.some(row=>row.active&&same(row.name,item.name)));
+    // Cash is collected by the contracted partner, so those orders keep the assigned courier.
+    const fixed=order.paymentMethod==='CASH_ON_DELIVERY'&&Boolean(order.shippingContract);
+    const others=fixed?[]:saved.filter(row=>row.active&&row.id!==selfDeliveryId&&!assigned.some(item=>item.id===row.id))
+      .map(({id,name,trackingTemplate})=>({id,name,trackingTemplate}));
+    const self=!fixed&&own?.active!==false&&!assigned.some(item=>item.id===selfDeliveryId)?[{id:selfDeliveryId,name:own?.name||'SHENERIO',trackingTemplate:''}]:[];
+    return {locations:options.locations,couriers:[...self,...assigned,...others]};
+  }
   async pack(code:Market,id:string,input:unknown,actor:string,scope:Record<string,unknown>) {
     const {action,items,issue,note}=fields(input,['action','items','issue','note']);
     if(!['start','confirm','issue','resume'].includes(String(action)))throw new BadRequestException('Choose an available packing action.');
@@ -248,7 +266,7 @@ export class OrderManagementService {
     });
   }
   async book(code:Market,id:string,input:unknown,actor:string,scope:Record<string,unknown>){
-    const data=fields(input,['action','serviceId','bookingReference','trackingReference','trackingUrl','labelReference','pickupDate','weightGrams','lengthCm','widthCm','heightCm','note']);
+    const data=fields(input,['action','serviceId','courierId','bookingReference','trackingReference','trackingUrl','labelReference','pickupDate','weightGrams','lengthCm','widthCm','heightCm','note']);
     const action=String(data.action);
     if(!['book','pickup','problem'].includes(action))throw new BadRequestException('Choose an available shipment action.');
     return this.markets.transaction(async session=>{
@@ -269,13 +287,17 @@ export class OrderManagementService {
         const serviceId=line(data.serviceId,'delivery service',100,true);
         if(serviceId!==order.shippingMethod)throw new BadRequestException('Choose the delivery service assigned to this order.');
         if(!order.shippingContract&&!order.sandbox)throw new BadRequestException('This order has no approved delivery service.');
-        const opts=await this.dispatchOptions({country:code,marketCode:code,inventoryScheme:order.inventoryScheme,warehouseId:order.warehouseId,shippingMethod:order.shippingMethod,shippingContract:order.shippingContract},session);
-        const courier=opts.couriers[0];
-        if(!courier||!opts.locations.some(location=>location.id===order.warehouseId))throw new BadRequestException('This order needs an approved courier and dispatch warehouse.');
+        const opts=await this.deliveryChoices(code,order,session);
+        const wanted=data.courierId===undefined?String(order.shippingContract?.courierId??opts.couriers.find(row=>row.id!==selfDeliveryId)?.id??''):line(data.courierId,'delivery company',80,true);
+        const courier=opts.couriers.find(row=>row.id===wanted);
+        const self=wanted===selfDeliveryId;
+        if(!courier||!opts.locations.some(location=>location.id===order.warehouseId))throw new BadRequestException('Choose an active delivery company from Couriers settings, and check the order has a dispatch location.');
+        if(self&&['bookingReference','trackingReference','trackingUrl','labelReference','pickupDate'].some(key=>data[key]))
+          throw new BadRequestException('Courier details are not needed when you deliver the parcel yourself.');
         const bookingReference=line(data.bookingReference??'','booking reference',120);
         const trackingReference=line(data.trackingReference??'','tracking number',120);
         const trackingUrl=carrierLink(courier.trackingTemplate,trackingReference,line(data.trackingUrl??'','tracking link',500));
-        if(!bookingReference&&!trackingReference)throw new BadRequestException('Enter the booking reference or tracking number from the courier.');
+        if(!self&&!bookingReference&&!trackingReference)throw new BadRequestException('Enter the booking reference or tracking number from the courier.');
         const pickupDate=line(data.pickupDate??'','pickup date',10);
         if(pickupDate){
           const day=new Date(pickupDate+'T00:00:00.000Z');
@@ -287,7 +309,7 @@ export class OrderManagementService {
           if(value>(key==='weightGrams'?100000:500))throw new BadRequestException('Check the parcel weight and dimensions.');
           return [key,value];
         }));
-        Object.assign(shipment,{stage:'booked',bookedAt:shipment.bookedAt??now,serviceId,courierId:courier.id,courierName:courier.name,bookingReference,trackingReference,trackingUrl,
+        Object.assign(shipment,{stage:'booked',bookedAt:shipment.bookedAt??now,serviceId,courierId:courier.id,courierName:courier.name,trackingTemplate:courier.trackingTemplate,bookingReference,trackingReference,trackingUrl,
           labelReference:line(data.labelReference??'','label reference',160),pickupDate,parcel,issue:null});
       }
       await orders.updateOne({_id:order._id},{$set:{shipment,updatedAt:now}},{session});
@@ -329,6 +351,9 @@ export class OrderManagementService {
           (delivery==='delivered'&&target!=='delivered') || (target==='delivered'&&delivery!=='delivered'))) throw new BadRequestException('This delivery update is not available for the current shipment.');
         if(delivery && (body.deliveryState || order.shippingContract) && !evidence)throw new BadRequestException('Enter the carrier update or evidence reference.');
         const managed=order.stockDisposition!==undefined;
+        const booked=local&&order.shipment?.courierId?String(order.shipment.courierId):undefined;
+        const self=booked===selfDeliveryId;
+        if(self&&(body.trackingReference||body.trackingUrl))throw new BadRequestException('This order is delivered by the store, so it has no courier tracking.');
         if (local && body.warehouseId !== undefined && body.warehouseId !== order.warehouseId) throw new BadRequestException('This order must dispatch from its reserved warehouse.');
         const transitions:Record<string,string[]>={pending:['processing','cancelled'],processing:[managed?'dispatched':'fulfilled','cancelled'],dispatched:['delivered'],fulfilled:[],cancelled:[],delivered:[]};
         if(changed&&!transitions[order.status]?.includes(target))throw new BadRequestException('This order cannot move to that status');
@@ -346,35 +371,36 @@ export class OrderManagementService {
         }
         const trackingReference=String(body.trackingReference??order.trackingReference??(changed&&target==='dispatched'?order.shipment?.trackingReference:undefined)??'').trim();
         // The courier recorded in the booking counts when the order itself has none (simple delivery settings).
-        const courierId=String(body.courierId??order.courierId??(changed&&target==='dispatched'?order.shipment?.courierId:undefined)??'');
+        const courierId=String(body.courierId??(changed&&target==='dispatched'?booked:undefined)??order.courierId??'');
         const warehouseId=String(body.warehouseId??order.warehouseId??'');
         const changes={...body};
         delete changes.deliveryEvidence;
         delete changes.deliveryLocation;
         delete changes.deliveryOccurredAt;
-        if(changed&&target==='dispatched'){changes.deliveryState='handed_to_courier';if(courierId)changes.courierId=courierId;}
+        if(changed&&target==='dispatched'){changes.deliveryState=self?'out_for_delivery':'handed_to_courier';if(courierId)changes.courierId=courierId;}
         if(delivery)changes.deliveryState=delivery;
-        if (order.shippingContract && courierId !== order.shippingContract.courierId) throw new BadRequestException('Use the courier assigned to the selected delivery service.');
+        const assigned=changed&&target==='dispatched'||['dispatched','delivered'].includes(order.status)?booked??order.shippingContract?.courierId:order.shippingContract?.courierId;
+        if ((order.shippingContract||changed&&target==='dispatched'&&booked) && courierId !== assigned) throw new BadRequestException('Use the courier assigned to the selected delivery service.');
         const sent=['dispatched','delivered'].includes(order.status);
         if (sent && (courierId !== String(order.courierId??courierId) || warehouseId !== String(order.warehouseId??''))) throw new BadRequestException('Keep the original courier and warehouse.');
         if(local&&body.trackingUrl!==undefined&&!sent)throw new BadRequestException('Save the official tracking link in the courier booking.');
         if(sent&&local&&(body.trackingReference!==undefined||body.trackingUrl!==undefined)){
-          changes.trackingUrl=carrierLink(order.shippingContract?.trackingTemplate,trackingReference,String(body.trackingUrl??''));
+          changes.trackingUrl=carrierLink(order.shipment?.trackingTemplate??order.shippingContract?.trackingTemplate,trackingReference,String(body.trackingUrl??''));
           changes['shipment.trackingReference']=trackingReference;
           changes['shipment.trackingUrl']=changes.trackingUrl;
         }
         if(!sent&&(body.courierId!==undefined||body.warehouseId!==undefined||body.trackingReference!==undefined||changed&&target==='dispatched')){
-          const options = await this.dispatchOptions({ country: order.country, marketCode: order.marketCode, inventoryScheme: order.inventoryScheme, warehouseId,shippingMethod:order.shippingMethod, shippingContract: order.shippingContract }, session);
+          const options = local&&booked&&changed&&target==='dispatched' ? await this.deliveryChoices(order.marketCode,order,session) : await this.dispatchOptions({ country: order.country, marketCode: order.marketCode, inventoryScheme: order.inventoryScheme, warehouseId,shippingMethod:order.shippingMethod, shippingContract: order.shippingContract }, session);
           const courier=options.couriers.find(item=>item.id===courierId);
           const warehouse=options.locations.find(item=>item.id===warehouseId);
           if(courierId&&!courier||warehouseId&&!warehouse)throw new BadRequestException('Choose an active courier and location serving this destination.');
-          if(target==='dispatched'&&(!courier||!warehouse||!(trackingReference||local&&order.shipment?.bookingReference)))throw new BadRequestException('Record the courier, warehouse and a booking or tracking reference before dispatching.');
+          if(target==='dispatched'&&(!courier||!warehouse||!(self||trackingReference||local&&order.shipment?.bookingReference)))throw new BadRequestException('Record the courier, warehouse and a booking or tracking reference before dispatching.');
           changes.courierName=courier?.name||'';
           changes.warehouseName=warehouse?.name||'';
           if(courier&&changed&&target==='dispatched')changes.trackingUrl=carrierLink(courier.trackingTemplate,trackingReference,order.shipment?.trackingUrl??'');
         }
         if(changed&&target==='dispatched'){
-          if (local) await this.markets.moveOrderStock(order as unknown as MarketOrderAllocation, true, session,id,actor,'Courier handover');
+          if (local) await this.markets.moveOrderStock(order as unknown as MarketOrderAllocation, true, session,id,actor,self?'Out for delivery':'Courier handover');
           else for(const item of order.lines||[]){
             const productId=this.id(item.productId);
             const product=await this.db.collection('products').findOne({_id:productId},{session});
@@ -400,7 +426,7 @@ export class OrderManagementService {
           if (local) await this.markets.audit('market_reservation_released', order.marketCode, actor, id, 'Order cancelled', session);
           if(managed)changes.stockDisposition='released';
         }
-        if(local&&handover)Object.assign(changes,{'shipment.stage':'handed_to_courier','shipment.handedOverAt':occurredAt,'shipment.lastCarrierEventAt':occurredAt,'shipment.handedOverBy':actor,trackingReference});
+        if(local&&handover)Object.assign(changes,{'shipment.stage':self?'out_for_delivery':'handed_to_courier','shipment.handedOverAt':occurredAt,'shipment.lastCarrierEventAt':occurredAt,'shipment.handedOverBy':actor,trackingReference});
         if(local&&order.shipment&&delivery)Object.assign(changes,{'shipment.stage':delivery,'shipment.lastCarrierEventAt':occurredAt});
         if(local&&order.shipment&&changed&&target==='cancelled')changes['shipment.stage']='cancelled';
         const trackingChanged = (body.trackingReference !== undefined && trackingReference !== order.trackingReference) ||
@@ -410,7 +436,7 @@ export class OrderManagementService {
         await this.db.collection('orders').updateOne({_id:order._id},{$set:{...changes,updatedAt:now,...(changed&&target==='cancelled'?{cancelledAt:now}:{}),...(handover?{dispatchedAt:occurredAt}:{}),...(changed&&target==='delivered'?{deliveredAt:occurredAt}:{})}},{session});
         if(changed||Object.keys(body).some(key=>key!=='status')){
           const action=changed?'order_'+target:delivery?'delivery_'+delivery:body.notes!==undefined?'internal_note_updated':'shipping_information_updated';
-          const shipmentState=delivery || (changed&&target==='dispatched'?'handed_to_courier':undefined);
+          const shipmentState=delivery || (changed&&target==='dispatched'?self?'out_for_delivery':'handed_to_courier':undefined);
           const shipment=shipmentState ? { id, status:shipmentState, timeZone:markets[(order.marketCode || order.country)==='BD'?'BD':'GB'].timeZone,
             source:'manual_carrier_record', courierReference:trackingReference, evidenceState:evidence?'recorded':'handover_recorded', ...(location?{location}:{}) } : undefined;
           const source=shipment||trackingChanged?'manual_carrier_record':undefined;

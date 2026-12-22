@@ -51,6 +51,7 @@ export class CheckoutController {
     for (const key of ['notes', 'idempotencyKey', 'collection', 'collectionException', 'warehouseId', 'warehouseName', 'shippingContract', 'guestAccessVersion','checkoutBag','activeHostedCheckout','packing','shipment','courierCollection','bankTransfer','paymentDispute','financeVersion']) delete visible[key];
     const bank=publicBankTransfer(order);
     if(bank)visible.bankTransfer=bank;
+    visible.selfDelivery=(order.shipment as {courierId?:unknown}|undefined)?.courierId==='self';
     visible.refund=customerRefund(order);
     if(visible.payment&&typeof visible.payment==='object') {
       const payment={...visible.payment} as Record<string,unknown>;

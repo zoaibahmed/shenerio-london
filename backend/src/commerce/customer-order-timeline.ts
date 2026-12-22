@@ -35,7 +35,8 @@ export async function customerOrderEvents(db: Connection, orders: Record<string,
   for (const row of rows) {
     const events = timelines.get(row.orderId);
     if (!events || !row.createdAt) continue;
-    const status = orderStatuses[row.action] ?? row.action.slice('delivery_'.length);
+    // The store's own deliveries go straight out for delivery, with no courier handover.
+    const status = row.action==='order_dispatched'&&row.shipment?.status==='out_for_delivery' ? 'out_for_delivery' : orderStatuses[row.action] ?? row.action.slice('delivery_'.length);
     const location = row.shipment?.location;
     events.push({ status, time:row.occurredAt??row.createdAt, ...(typeof location === 'string' && location ? {location} : {}) });
   }

@@ -42,7 +42,8 @@ function orderView(row: Record<string, any>, financial: boolean, dispatch=false,
     packing:row.packing?{startedAt:row.packing.startedAt,completedAt:row.packing.completedAt,issue:row.packing.issue?
       (packingAccess?row.packing.issue:{type:row.packing.issue.type}):null}:undefined,
     shipment:row.shipment?{stage:row.shipment.stage,issue:row.shipment.issue?(dispatch?row.shipment.issue:{note:'Booking needs attention.'}):null,
-      ...(dispatch?{bookingReference:row.shipment.bookingReference,trackingReference:row.shipment.trackingReference,trackingUrl:row.shipment.trackingUrl,
+      selfDelivery:row.shipment.courierId==='self',courierName:row.shipment.courierName,
+      ...(dispatch?{courierId:row.shipment.courierId,bookingReference:row.shipment.bookingReference,trackingReference:row.shipment.trackingReference,trackingUrl:row.shipment.trackingUrl,
         handedOverAt:row.shipment.handedOverAt,labelReference:row.shipment.labelReference,pickupDate:row.shipment.pickupDate,parcel:row.shipment.parcel}: {})}:undefined,
     shippingMethod:dispatch?row.shippingMethod:undefined,shippingDescription:row.shippingDescription,
     customerLabel:(customerAccess&&(row.deliveryAddress?.name||row.customerName))||(row.guest?'Guest customer':'Customer details protected'),
@@ -186,7 +187,7 @@ export class MarketController {
     const code = marketCode(market);
     await this.markets.authorize(request.user, code, 'orders.dispatch');
     const order = await this.orders.detail(orderId, this.orderScope(code));
-    return this.orders.dispatchOptions({ country: code, ...order });
+    return this.orders.deliveryChoices(code, order);
   }
   @Post(':market/orders/:id/collection')
   async collect(@Req() request: Request, @Param('market') market: string, @Param('id') orderId: string, @Body() proof: unknown) {

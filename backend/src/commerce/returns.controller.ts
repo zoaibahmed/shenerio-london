@@ -160,7 +160,7 @@ export class ReturnsController {
       customerOrderEvents(this.db,[order]),
     ]);
     const { reference, sandbox, status, paymentStatus, currency, trackingReference, trackingUrl,deliveryState,courierName,marketCode:market } = order;
-    return { reference, sandbox, status, paymentStatus, currency, trackingReference, trackingUrl,deliveryState,courierName,
+    return { reference, sandbox, status, paymentStatus, currency, trackingReference, trackingUrl,deliveryState,courierName,selfDelivery:order.shipment?.courierId==='self',
       totalPence:order.totalPence,createdAt:order.createdAt,paymentMethod:order.paymentMethod,address:order.address,deliveryAddress:order.deliveryAddress,
       paymentHoldExpiresAt:order.paymentHoldExpiresAt,paymentReviewRequired:order.paymentReviewRequired===true,
       lastPaymentAttemptFailed:Boolean(order.payment?.lastAttemptFailedAt)&&order.paymentStatus!=='paid',

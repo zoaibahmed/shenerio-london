@@ -3,7 +3,7 @@ import { checkoutMoney, customerPaymentLabel, type CustomerPayment } from '@/lib
 import { marketCountries } from '@/lib/countries';
 
 export type CustomerOrder = CustomerPayment & {
-  marketCode?: string; courierName?: string; trackingReference?: string; trackingUrl?: string; deliveryEstimate?: string;
+  marketCode?: string; courierName?: string; selfDelivery?: boolean; trackingReference?: string; trackingUrl?: string; deliveryEstimate?: string;
   createdAt?: string; address?: string; deliveryAddress?: { name?: string; line1?: string; line2?: string; city?: string; postalCode?: string; country?: string };
   lines?: { productId: string; name: string; qty: number }[]; timeline?: CustomerOrderEvent[]; refund?: CustomerRefund;
 };

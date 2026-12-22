@@ -97,7 +97,7 @@ export class CheckoutPolicyService{
     for (const code of ['GB','BD'] as const) if (await this.markets.managed(code)) {
       const local = await this.markets.settings(code);
       const { warehouses } = await this.markets.availableWarehouses(code, []);
-      const names = local?.deliveryPolicy ? local.deliveryPolicy.services.filter(service => service.active && warehouses.some(row => row.code === service.warehouseId) && local.deliveryPolicy?.couriers.some(courier => courier.id === service.courierId && courier.active)).map(service => service.name) :
+      const names = local?.deliveryPolicy && (local.deliveryPolicy.services.length || !local.delivery) ? local.deliveryPolicy.services.filter(service => service.active && warehouses.some(row => row.code === service.warehouseId) && local.deliveryPolicy?.couriers.some(courier => courier.id === service.courierId && courier.active)).map(service => service.name) :
         local?.delivery && warehouses.length ? [local.delivery.name] : [];
       destinations[code] = local?.sandbox && this.sandbox() ? names.map(name => name + ' · sandbox only') : await this.liveCardAvailable(code,local)?names:[];
     }
@@ -131,7 +131,8 @@ export class CheckoutPolicyService{
     const weight=weighed?lines.reduce((total,line)=>total+line.weightGrams*line.qty,0):null;
     const postal=postalKey(selection.postalCode);
     const deliveryMethods: {id:string;name:string;amountPence:number;sandbox:boolean;estimate?:string}[] = [];
-    const localPolicy = local?.deliveryPolicy;
+    // Saving a courier alone must not switch off the simple delivery price; that only gives way to configured services.
+    const localPolicy = local?.deliveryPolicy?.services.length || !local?.delivery ? local?.deliveryPolicy : undefined;
     if (managed && localPolicy) {
       const { warehouses } = await this.markets.availableWarehouses(country, lines, session);
       if (!warehouses.length && lines.length) throw new BadRequestException('No one warehouse can send all the items in your bag. Try reducing the quantity or ordering the items separately.');

@@ -179,3 +179,5 @@
 .market-launch-checks button { display:inline-flex; gap:6px; align-items:center; min-height:30px; }
 .market-listing-editor { padding:10px 12px 14px; }
 .market-listing-editor>.market-form { padding-inline:0; }
+.admin-shell .market-form label.market-checkbox,.final-edit-drawer .market-form label.market-checkbox{display:flex!important;flex-direction:row!important;grid-template-columns:none;align-items:center;justify-content:flex-start;gap:9px;text-align:left}
+.final-edit-drawer .market-form label.market-checkbox input{flex:none!important;width:18px!important;height:18px;min-height:0;margin:0}
