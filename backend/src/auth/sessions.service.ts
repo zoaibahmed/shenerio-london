@@ -13,12 +13,15 @@ export class SessionsService {
   async createLocalOwner(userId: string, accessRevision: number) {
     return this.create(userId, "SUPER_ADMIN", accessRevision, "local_owner_password", 14400);
   }
-  private async create(userId: string, role: string, accessRevision: number, authenticationMethod: "email_otp" | "local_owner_password", lifetime: number, session?: ClientSession) {
+  async createPasswordOwner(userId: string, accessRevision: number) {
+    return this.create(userId, "SUPER_ADMIN", accessRevision, "owner_password", 43200);
+  }
+  private async create(userId: string, role: string, accessRevision: number, authenticationMethod: "email_otp" | "local_owner_password" | "owner_password", lifetime: number, session?: ClientSession) {
     const token = randomBytes(32).toString("hex");
     const otpVerified = authenticationMethod === "email_otp";
     await this.db.collection("sessions").insertOne(
       {
-        token: otpVerified ? this.hash(token) : this.localHash(token),
+        token: authenticationMethod === "local_owner_password" ? this.localHash(token) : this.hash(token),
         userId,
         roleAtIssue: role,
         accessRevision,
@@ -47,7 +50,9 @@ export class SessionsService {
       .findOne({ token: { $in: hashes }, expiresAt: { $gt: new Date() } });
     const verified = session?.otpVerified === true && session.authenticationMethod === "email_otp";
     const localOwner = hashes.length === 2 && session?.token === hashes[1] && session.authenticationMethod === "local_owner_password";
-    if (!session || (!verified && !localOwner))
+    // The guard also checks that this account may still sign in without a code.
+    const passwordOwner = session?.token === hashes[0] && session.authenticationMethod === "owner_password";
+    if (!session || (!verified && !localOwner && !passwordOwner))
       throw new UnauthorizedException(
         "Your session has expired. Please sign in again.",
       );

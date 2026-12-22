@@ -41,6 +41,7 @@ export default function AdminStripeSettings({ openActivity, open, testStore = fa
   const [status, setStatus] = useState<StripeStatus>();
   const [panel, setPanel] = useState<'keys' | 'replace' | 'enable' | 'pause' | 'confirm' | 'email'>();
   const [codeSent, setCodeSent] = useState(false);
+  const [codeRecipient, setCodeRecipient] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -175,13 +176,16 @@ export default function AdminStripeSettings({ openActivity, open, testStore = fa
     setBusy(true);
     setError('');
     try {
-      const result = await api<{ verified?: boolean }>('/admin/markets/GB/launch-control', 'POST',
+      const result = await api<{ verified?: boolean; recipient?: string }>('/admin/markets/GB/launch-control', 'POST',
         codeSent ? { action: 'verifyEmail', code: data.get('code'), password: data.get('password') || undefined } : { action: 'sendEmail', password: data.get('password') || undefined });
       if (result.verified) {
         setPanel(undefined);
         setNotice('Order emails are working.');
         setRefresh(value => value + 1);
-      } else setCodeSent(true);
+      } else {
+        setCodeRecipient(result.recipient ?? '');
+        setCodeSent(true);
+      }
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(false); }
   }
@@ -211,7 +215,7 @@ export default function AdminStripeSettings({ openActivity, open, testStore = fa
       action: <button type="button" className="adm-button" disabled={busy || mode === 'live' && !current.accountConfirmed}
         onClick={() => void checkUpdates()}>{busy ? 'Checking…' : 'Check'}</button> },
     ...(mode === 'live' ? [{ done: checks.notifications === true, title: 'Check order emails',
-      text: checks.notifications ? 'Customers receive an email when they order and when payment is confirmed.' : 'We send a code to your own email, so you know customers will receive theirs.',
+      text: checks.notifications ? 'Customers receive an email when they order and when payment is confirmed.' : 'We send a code by email, so you know customers will receive theirs.',
       action: checks.notifications ? undefined : <button type="button" className="adm-button" disabled={busy} onClick={() => { setError(''); setCodeSent(false); setPanel('email'); }}>Send me a code</button> },
     { done: blockers.length === 0, title: 'Finish your store details',
       text: blockers.length ? blockers.length + ' thing' + (blockers.length === 1 ? '' : 's') + ' left before you can turn card payments on.' : 'Everything customers need is in place.',
@@ -316,7 +320,7 @@ export default function AdminStripeSettings({ openActivity, open, testStore = fa
       </form>
     </CountryRecordDrawer>}
     {panel === 'email' && <CountryRecordDrawer title="Check order emails" description="Make sure customers will receive their emails" busy={busy} close={() => { setPanel(undefined); setError(''); }}>
-      <p>{codeSent ? 'We sent a six-digit code to your sign-in email. Enter it within ten minutes.' : 'We will send a code to the email you sign in with, from the address customers will see.'}</p>
+      <p>{codeSent ? `We sent a six-digit code to ${codeRecipient || 'your email'}. Enter it within ten minutes.` : 'We will email you a code from the address customers will see.'}</p>
       {error && <AdminNotice error>{error}</AdminNotice>}
       <form className="market-form" autoComplete="off" onSubmit={checkEmail}>
         {codeSent && <label>Code from the email<input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required /></label>}

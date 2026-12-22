@@ -1,3 +1,4 @@
+import { isPasswordOnlyOwner } from '../auth/local-owner-login';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
@@ -57,11 +58,13 @@ export class OrderNotifications {
     return createHmac('sha256',process.env.OTP_SECRET!).update('launch-email:'+version+':'+code).digest('hex');
   }
 
-  async sendLaunchCheck(owner:{sub:string;email:string}) {
+  async sendLaunchCheck(owner:{sub:string;email:string;role?:string}) {
     if(process.env.NODE_ENV!=='production'||!address.test(owner.email))throw new ForbiddenException('Order emails are checked on the live store by the owner.');
     const {domainVerified,configuredSender,launchDeliveryVerifiedAt}=await this.setupStatus();
     if(!domainVerified||!configuredSender||!this.transport)throw new ServiceUnavailableException('Order emails are not set up on the server yet.');
     if(launchDeliveryVerifiedAt)return {verified:true};
+    // An owner who signs in without a code may not have that mailbox, so the store's own mailbox receives the check.
+    const recipient=isPasswordOnlyOwner(owner)?configuredSender:owner.email;
     const now=new Date(),version=randomUUID(),code=String(randomInt(0,1_000_000)).padStart(6,'0');
     try {
       await this.launchMail().replaceOne({_id:'GB',sentAt:{$lt:new Date(+now-60_000)}},{version,owner:owner.sub,sender:configuredSender,
@@ -71,14 +74,14 @@ export class OrderNotifications {
       throw error;
     }
     try {
-      const sent=await this.transport.sendMail({from:configuredSender,to:owner.email,subject:'SHENERIO order email check',
+      const sent=await this.transport.sendMail({from:configuredSender,to:recipient,subject:'SHENERIO order email check',
         text:'Enter this code in Payment Setup within ten minutes to confirm that order emails arrive.\n\n'+code});
       if(!sent.accepted.length)throw new Error('Sender rejected');
     } catch {
       await this.launchMail().deleteOne({_id:'GB',version});
       throw new ServiceUnavailableException('The email could not be sent. Check the email settings on the server.');
     }
-    return {sent:true};
+    return {sent:true,recipient};
   }
 
   async verifyLaunchCheck(owner:string,code:unknown) {

@@ -13,6 +13,7 @@ const nodemailer = require('nodemailer');
 const Stripe = require('stripe');
 const { liveEnvironment } = require('../scripts/make-live-env.cjs');
 const { prepareLiveStore } = require('../scripts/prepare-live-store.cjs');
+const { setPasswordOnlyAdmin } = require('../scripts/set-password-only-admin.cjs');
 
 const uri = process.env.MONGODB_URI, port = 4177, origin = 'https://store.shenerio-fixture.com', email = 'owner@shenerio-fixture.com';
 const base = 'http://127.0.0.1:' + port + '/api/v1/';
@@ -109,6 +110,28 @@ async function run() {
     const login = await call('auth/login', 'POST', { email, password });
     await call('auth/otp/verify', 'POST', { challengeId: login.challengeId, code: code() });
     let status = await call(live_);
+
+    // One chosen owner may sign in without a code. Everyone else still needs one, and removing the setting ends the session.
+    const ownerCookie = cookie, quick = 'quick@shenerio-fixture.com';
+    await assert.rejects(setPasswordOnlyAdmin(db, quick, 'plain'), /hash/);
+    assert.equal(await setPasswordOnlyAdmin(db, quick, await bcrypt.hash(password, 12)), 'created');
+    assert.ok((await call('auth/login', 'POST', { email: quick, password })).challengeId, 'a code is needed until the setting is added');
+    process.env.OWNER_PASSWORD_ONLY_EMAIL = quick;
+    await call('auth/login', 'POST', { email: quick, password: password + 'x' }, { status: 401 });
+    cookie = undefined;
+    assert.deepEqual(await call('auth/login', 'POST', { email: quick, password }), { signed_in: true, expires_in: 43200 });
+    await call(live_);
+    const quickCookie = cookie, check = await call('admin/markets/GB/launch-control', 'POST', { action: 'sendEmail', password });
+    assert.equal(check.recipient, process.env.ORDER_MAIL_FROM);
+    assert.equal(mails.at(-1).to, process.env.ORDER_MAIL_FROM);
+    await db.collection('launch_mail_verification').deleteMany({});
+    await db.collection('otp_controls').updateMany({}, { $set: { nextAllowedAt: new Date(0), requests: 0 } }); // skip the one-minute wait between codes
+    assert.ok((await call('auth/login', 'POST', { email, password })).challengeId, 'other owners still need a code');
+    delete process.env.OWNER_PASSWORD_ONLY_EMAIL;
+    cookie = quickCookie;
+    await call(live_, 'GET', undefined, { status: 401 });
+    cookie = ownerCookie;
+    status = await call(live_);
     assert.deepEqual([status.allowed, status.saved, status.canEnable, status.webhookUrl], [true, false, false, origin + '/api/v1/payment-events/GB/stripe']);
 
     // Live keys: test keys are refused, and saved keys never come back.

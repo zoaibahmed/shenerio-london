@@ -184,13 +184,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register: boolean,
     fields: { email: string; password: string; name?: string },
   ) {
-    const result = await api<VerificationChallenge | { access_token: string }>(
+    const result = await api<VerificationChallenge | { access_token: string } | { signed_in: true }>(
       register ? "/auth/register" : "/auth/login",
       "POST",
       fields,
     );
     setState((previous) => ({ ...previous, message: "" }));
-    if ("access_token" in result) await completeSignIn(result.access_token);
+    if ("signed_in" in result) await completeSignIn(cookieSessionMarker);
+    else if ("access_token" in result) await completeSignIn(result.access_token);
     else remember(result);
   }
   async function completeSignIn(token: string) {

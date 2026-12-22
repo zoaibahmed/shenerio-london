@@ -5,7 +5,7 @@ import { OtpService } from "./otp.service";
 import { InjectConnection } from "@nestjs/mongoose";
 import { Connection } from "mongoose";
 import { SessionsService } from "./sessions.service";
-import { developmentOwnerEmail, isLocalOwnerRequest, LocalRequest } from "./local-owner-login";
+import { developmentOwnerEmail, isLocalOwnerEmail, isLocalOwnerRequest, isPasswordOnlyOwner, LocalRequest } from "./local-owner-login";
 import { clientReviewEnabled } from "../client-review";
 @Injectable()
 export class AuthService {
@@ -72,10 +72,15 @@ export class AuthService {
   async login(user: any, request?: LocalRequest) {
     if (clientReviewEnabled() && user.email === developmentOwnerEmail) throw new UnauthorizedException();
     if (user.staffStatus && user.staffStatus !== 'active') throw new UnauthorizedException();
-    if (user.email === developmentOwnerEmail && user.role === 'SUPER_ADMIN' && isLocalOwnerRequest(request)) {
+    if (isLocalOwnerEmail(user.email) && user.role === 'SUPER_ADMIN' && isLocalOwnerRequest(request)) {
       const access_token = await this.sessions.createLocalOwner(String(user._id), user.accessRevision ?? 0);
       await this.otp.audit('local_owner_password_login', String(user._id));
       return { access_token, expires_in: 14400 };
+    }
+    if (isPasswordOnlyOwner(user)) {
+      const access_token = await this.sessions.createPasswordOwner(String(user._id), user.accessRevision ?? 0);
+      await this.otp.audit('owner_password_login', String(user._id));
+      return { access_token, expires_in: 43200 };
     }
     return this.otp.begin(String(user._id), user.email, "login", undefined, user.accessRevision ?? 0);
   }

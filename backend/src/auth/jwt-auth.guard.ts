@@ -8,7 +8,7 @@ import {
 import { SessionsService } from "./sessions.service";
 import { InjectConnection } from "@nestjs/mongoose";
 import { Connection, Types } from "mongoose";
-import { developmentOwnerEmail } from "./local-owner-login";
+import { developmentOwnerEmail, isLocalOwnerEmail, isPasswordOnlyOwner } from "./local-owner-login";
 import { clientReviewEnabled } from "../client-review";
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -29,7 +29,8 @@ export class JwtAuthGuard implements CanActivate {
       );
     if (!user || user.staffStatus && user.staffStatus !== 'active') throw new UnauthorizedException();
     if (clientReviewEnabled() && user.email === developmentOwnerEmail) throw new UnauthorizedException();
-    if (session.authenticationMethod === 'local_owner_password' && (user.role !== 'SUPER_ADMIN' || user.email !== developmentOwnerEmail)) throw new UnauthorizedException();
+    if (session.authenticationMethod === 'local_owner_password' && (user.role !== 'SUPER_ADMIN' || !isLocalOwnerEmail(user.email))) throw new UnauthorizedException();
+    if (session.authenticationMethod === 'owner_password' && !isPasswordOnlyOwner(user as { email?: unknown; role?: unknown })) throw new UnauthorizedException();
     if ((user.role !== 'CUSTOMER' || session.roleAtIssue) && (session.roleAtIssue !== user.role || session.accessRevision !== (user.accessRevision ?? 0))) throw new UnauthorizedException('Your access changed. Sign in again.');
     const owner = user.role === 'SUPER_ADMIN';
     const globalAccess = owner || user.role === 'ADMIN' && user.globalAccess === true;

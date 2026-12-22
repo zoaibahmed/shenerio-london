@@ -37,13 +37,13 @@ export class AuthController {
   }
 
   @Post("login")
-  async login(@Body() dto: AuthLoginDto, @Req() request: LocalRequest) {
+  async login(@Body() dto: AuthLoginDto, @Req() request: LocalRequest, @Res({passthrough:true}) response?:Response) {
     const { email, password } = dto;
     const user = await this.authService.validateUser(email, password);
     if (!user) {
       throw new UnauthorizedException("Invalid credentials");
     }
-    return this.authService.login(user, request);
+    return this.issue(await this.authService.login(user, request), response);
   }
   @Post("otp/verify") async verify(
     @Body() body: { challengeId: string; code: string },
@@ -51,9 +51,13 @@ export class AuthController {
     @Res({passthrough:true}) response?:Response,
   ) {
     const result=await this.otp.verify(body?.challengeId, body?.code, authorization?.match(/^Bearer (.+)$/)?.[1]);
-    if(cookieSessions()&&response&&typeof result.access_token==='string') {
-      issueBrowserSession(response,result.access_token,result.expires_in);
-      return {signed_in:true,expires_in:result.expires_in};
+    return this.issue(result,response);
+  }
+  private issue(result:object,response?:Response) {
+    const {access_token,expires_in}=result as {access_token?:unknown;expires_in?:number};
+    if(cookieSessions()&&response&&typeof access_token==='string') {
+      issueBrowserSession(response,access_token,expires_in!);
+      return {signed_in:true,expires_in};
     }
     return result;
   }
